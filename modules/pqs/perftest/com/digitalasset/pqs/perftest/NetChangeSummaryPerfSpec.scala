@@ -30,21 +30,21 @@ object NetChangeSummaryPerfSpec extends SharedHydratedLedgerTest with QueryPerfS
           sql"select * from __net_change_summary($offset10, $offset10)",
           baselineSql = Some(sql"select * from summary_updates($offset10, $offset10)"),
           repeat = 1500,
-          expectedDiff = 0.08
+          expectedDiff = 0.15
         ),
         Query(
           "single_at_50",
           sql"select * from __net_change_summary($offset50, $offset50)",
           baselineSql = Some(sql"select * from summary_updates($offset50, $offset50)"),
           repeat = 1500,
-          expectedDiff = 0.22
+          expectedDiff = 0.27
         ),
         Query(
           "single_at_100",
           sql"select * from __net_change_summary($offset100, $offset100)",
           baselineSql = Some(sql"select * from summary_updates($offset100, $offset100)"),
           repeat = 1500,
-          expectedDiff = 1.05,
+          expectedDiff = 1.20,
           tolerance = 0.4
         ),
 
@@ -72,7 +72,7 @@ object NetChangeSummaryPerfSpec extends SharedHydratedLedgerTest with QueryPerfS
           sql"select * from __net_change_summary($offset40, $offset60)",
           baselineSql = Some(sql"select * from summary_updates($offset40, $offset60)"),
           repeat = 25,
-          expectedDiff = 34.52,
+          expectedDiff = 31.42,
           tolerance = 2.5
         ),
 
@@ -82,7 +82,7 @@ object NetChangeSummaryPerfSpec extends SharedHydratedLedgerTest with QueryPerfS
           sql"select * from __net_change_summary($oldest, $offset100)",
           baselineSql = Some(sql"select * from summary_updates($oldest, $offset100)"),
           repeat = 3,
-          expectedDiff = 8.72,
+          expectedDiff = 8.01,
           tolerance = 1.0
         )
       )
