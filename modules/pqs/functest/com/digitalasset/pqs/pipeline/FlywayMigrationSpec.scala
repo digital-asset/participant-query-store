@@ -232,15 +232,13 @@ object FlywayMigrationSpec extends FuncTestStandalone:
       Expect:
         // The second reassignment deactivates the initial row and creates a new one
         Database
-          .__contracts(extraColumns =
-            Seq("deactivation_type", "deactivated_at_ix::text", "reassignment_counter", "synchronizer_id")
-          )
+          .__contracts(extraColumns = Seq("deactivation_type", "deactivated_at_ix::text", "synchronizer_id"))
           .returns(
             Table {
-              anything | anything | contractId1 | "[1,5)" | "unassign" | "5"  | 0 | null
-              anything | anything | contractId2 | "[2,)"  | null       | null | 0 | null
-              anything | anything | contractId3 | "[3,4)" | null       | "4"  | 0 | null
-              anything | anything | contractId1 | "[6,)"  | null       | null | 2 | sync1.id
+              anything | anything | contractId1 | "[1,5)" | "unassign" | "5"  | null
+              anything | anything | contractId2 | "[2,)"  | null       | null | null
+              anything | anything | contractId3 | "[3,4)" | null       | "4"  | null
+              anything | anything | contractId1 | "[6,)"  | null       | null | sync1.id
             }
           )
       Expect:
@@ -256,12 +254,12 @@ object FlywayMigrationSpec extends FuncTestStandalone:
         Database
           .active(
             Some(s"${pingPong.name}:PingPong:Ping"),
-            extraColumns = Seq("reassignment_counter", "synchronizer_id")
+            extraColumns = Seq("synchronizer_id")
           )
           .returns(
             Table {
-              anything | s"${pingPong.name}:PingPong:Ping" | "template" | contractId2 | 0 | null
-              anything | s"${pingPong.name}:PingPong:Ping" | "template" | contractId1 | 2 | sync1.id
+              anything | s"${pingPong.name}:PingPong:Ping" | "template" | contractId2 | null
+              anything | s"${pingPong.name}:PingPong:Ping" | "template" | contractId1 | sync1.id
             }
           )
 

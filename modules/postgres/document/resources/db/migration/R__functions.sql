@@ -132,7 +132,7 @@ select tpe.template_fqn,
        ae.event_id,
        c.activated_at_ix,
        at."offset",
-       at.record_time,
+       c.activated_at_record_time,
        c.activation_type,
        c.deactivate_event_pk,
        de.event_id,
@@ -140,7 +140,6 @@ select tpe.template_fqn,
        dt."offset",
        dt.record_time,
        c.deactivation_type,
-       c.reassignment_counter,
        c.synchronizer_id,
        c.tpe_pk
 from __contracts c
@@ -1163,7 +1162,6 @@ select c.template_fqn,
        c.activated_at_record_time,
        c.activation_type,
        c.witnesses,
-       c.reassignment_counter,
        r.source_synchronizer_id,
        c.synchronizer_id
 from __contracts(qname) c
@@ -1275,7 +1273,7 @@ select c.*
 from __contracts(qname) c
 where c.life_ix @> (select __nearest_ix_floor("offset"))
     and not c.divulged_only -- exclude contracts that were merely divulged
-    -- Deduplicate reassigned contracts by keeping the highest reassignment_counter.
+    -- Deduplicate reassigned contracts by keeping the highest activated_at_record_time.
     -- Expressed as an anti-join rather than DISTINCT ON so that caller predicates (e.g. WHERE payload ->> 'x' = ?)
     -- can be pushed down to the contract index scan instead of running after a full sort.
     and not exists (
@@ -1287,13 +1285,8 @@ where c.life_ix @> (select __nearest_ix_floor("offset"))
             and newer.contract_id = c.contract_id
             and not newer.divulged_only
             and (
-                    newer.reassignment_counter > c.reassignment_counter
-                    -- tie on reassignment_counter:
-                    -- the PN does not guarantee that reassignment_counter is unique per contract
-                    or (
-                        newer.reassignment_counter = c.reassignment_counter
-                        and newer.activated_at_ix > c.activated_at_ix
-                    )
+                    (c.activated_at_record_time is null and newer.activated_at_record_time is not null)
+                    or newer.activated_at_record_time > c.activated_at_record_time
                 )
     )
 $$ language sql stable
@@ -1317,7 +1310,7 @@ as
 $$
 select c.*
 from __contracts(qname) c
-    -- Deduplicate reassigned contracts by keeping the highest reassignment_counter.
+    -- Deduplicate reassigned contracts by keeping the highest activated_at_record_time.
     -- Expressed as a LATERAL anti-join rather than NOT EXISTS, which the planner can turn into a hash anti-join
     -- that reads every contract before returning the first row.
     left join lateral (
@@ -1329,11 +1322,8 @@ from __contracts(qname) c
             and newer.activation_type = 'assign'
             and newer.activated_at_ix <= (select __nearest_ix_floor("offset"))
             and (
-                    newer.reassignment_counter > c.reassignment_counter
-                    or (
-                        newer.reassignment_counter = c.reassignment_counter
-                        and newer.activated_at_ix > c.activated_at_ix
-                    )
+                    (c.activated_at_record_time is null and newer.activated_at_record_time is not null)
+                    or newer.activated_at_record_time > c.activated_at_record_time
                 )
         limit 1
     ) newer on newer.contract_id = c.contract_id
@@ -1420,7 +1410,6 @@ $$
         c.deactivated_at_offset,
         c.deactivated_at_record_time,
         c.deactivation_type,
-        c.reassignment_counter,
         c.synchronizer_id,
         c.tpe_pk
     from __contracts(qname) c
@@ -1464,7 +1453,6 @@ select c.template_fqn,
        c.deactivated_at_record_time,
        c.deactivation_type,
        e.witnesses,
-       r.reassignment_counter,
        c.synchronizer_id,
        r.target_synchronizer_id
 from __contracts(qname) c
@@ -1481,7 +1469,7 @@ Only deactivations within [from_offset; to_offset] range are considered.
 Divulged-only contracts are not returned.
 archived_effective_at is NULL for unassigns.
 deactivation_type is NULL on rows archived by PQS 3.7 or older.
-reassignment_counter and target_synchronizer_id are NULL for archives.
+target_synchronizer_id is NULL for archives.
 synchronizer_id is the source synchronizer for unassigns; it is NULL when the activation was written by PQS 3.7 or older.
 deactivated_at_record_time is NULL on rows deactivated by PQS 3.7 or older.
 Raises an error when from_offset is before the pruned offset.$$;
@@ -1663,7 +1651,7 @@ $$
 select distinct on (c.tpe_pk) c.*
 from __contracts(qname) c
 where c.contract_id = lookup_contract.contract_id
-order by c.tpe_pk, reassignment_counter desc
+order by c.tpe_pk, activated_at_record_time desc nulls last
 $$ language sql stable;
 comment on function lookup_contract is $$Look up a contract and its interface views data by contract ID.
 If the contract has been reassigned, only the row with the highest reassignment counter is returned.$$;

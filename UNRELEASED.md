@@ -15,7 +15,7 @@ This release includes the following SQL migrations:
 - [V047__Add_multisync_contract_columns.sql](https://github.com/digital-asset/participant-query-store/blob/main/modules/postgres/document/resources/db/migration/V047__Add_multisync_contract_columns.sql) **[Impact: Instantaneous]**:
   - Define the `activation_type` and `deactivation_type` enums for the new `activation_type` and `deactivation_type` columns in the `__contracts` table.
   - Rename column `created_at_ix` to `activated_at_ix`, and `archived_at_ix` to `deactivated_at_ix`, in the `__contracts` table.
-  - Add the `created_effective_at`, `reassignment_counter`, `synchronizer_id` columns in the `__contracts` table.
+  - Add the `created_effective_at`, `activated_at_record_time` and `synchronizer_id` columns in the `__contracts` table.
   - Drop the internal `__archives` view.
   - Drop the `__tmp_archived_contracts` and replace with `__tmp_deactivated_contracts` for internal use by the PQS pipeline.
 - [V048__Add_multisync_exercise_columns.sql](https://github.com/digital-asset/participant-query-store/blob/main/modules/postgres/document/resources/db/migration/V048__Add_multisync_exercise_columns.sql) **[Impact: Instantaneous]**:
@@ -38,7 +38,7 @@ This release includes the following SQL migrations:
 - Each `Assigned` and `Unassigned` event is also recorded in the new `__reassignments` table. The table is a standalone audit log of what the ledger reported about the reassignment itself.
 - An `Assigned` event creates a new row in the `__contracts` table. It sets `activation_type='assign'`.
 - An `Unassigned` event deactivates its corresponding row from the `__contracts` table. It sets `deactivation_type='unassign'`.
-- `Created` and `Assigned` events from the ledger now set `reassignment_counter` and `synchronizer_id`. For legacy rows (PQS 3.7 or older), `synchronizer_id` is left empty and `reassignment_counter` defaults to `0`.
+- `Created` and `Assigned` events from the ledger now set `synchronizer_id`. For legacy rows (PQS 3.7 or older), `synchronizer_id` is left empty.
 - ACS import records contract that was reassigned onto its current synchronizer with an `assign` event.
 
 
@@ -58,7 +58,6 @@ deactivated_at_ix bigint,
 deactivated_at_offset bigint,
 deactivated_at_record_time timestamp with time zone,
 deactivation_type deactivation_type,
-reassignment_counter bigint,
 synchronizer_id text,
 tpe_pk bigint;
 ```
@@ -66,14 +65,14 @@ tpe_pk bigint;
   - The PostgreSQL planner cannot use indexes on these derived fields.
   - Join or filter on the underlying `activate_event_pk`, `activated_at_ix`, `deactivate_event_pk` or `deactivated_at_ix` columns instead.
 - `activated_at_record_time` and `deactivated_at_record_time` hold the `record_time` of the update that activated (create or assign) and deactivated (archive or unassign) the contract. They are `NULL` for updates written by PQS 3.7 or older, and `activated_at_record_time` is `NULL` for the rows recorded by the ACS import. Those fields were added to the `contract` type, the `activation` and `deactivation` types, and the output of the `active`, `creates`, `archives`, `activations` and `deactivations` SQL functions.
-- `active` and `lookup_contract` now return a single row per `(contract_id, template_fqn)`, keeping the row with the highest `reassignment_counter`.
+- `active` and `lookup_contract` now return a single row per `(contract_id, template_fqn)`, keeping the assignation with the highest `activated_at_record_time`.
 - `summary_active` counts each `contract_id` only once per `template_fqn`.
 - *BREAKING*: The `__transactions` column `domain_id` is renamed to `synchronizer_id`, to match Canton's current vocabulary. It is now populated for every update — every transaction and every reassignment. Rows written before this release keep `NULL` and are not getting backfilled.
 - The `record_time timestamp with time zone` and `synchronizer_id text` columns are added to the `transactions` SQL view. They return `NULL` for rows written by PQS 3.7 or older. `record_time` is `NULL` for the initial transaction, seeded from the ACS.
 - The `record_time timestamp with time zone` and `synchronizer_id text` columns are added to the output of the `exercises` and `lookup_exercises` SQL functions. They return `NULL` for rows written by PQS 3.7 or older.
 - The `exercised_at_record_time timestamp with time zone` column is added to the output of the `exercises` and `lookup_exercises` SQL functions. They return `NULL` for rows written by PQS 3.7 or older.
 - The `summary_reassignments` SQL function returns the number of assign and unassign events per Daml fully qualified name and per source and target synchronizer in the `[from_offset, to_offset]` range. It leaves out the assigns recorded by the ACS import.
-- The new `contracts` SQL function returns every contract known at `offset` that has not been pruned: active, archived, unassigned, divulged-only and transient. It returns a single row per `(contract_id, template_fqn)`, keeping the row with the highest `reassignment_counter`.
+- The new `contracts` SQL function returns every contract known at `offset` that has not been pruned: active, archived, unassigned, divulged-only and transient. It returns a single row per `(contract_id, template_fqn)`, keeping the assignation with the highest `activated_at_record_time`.
 - `summary_updates` returns additional `assigns bigint` and `unassigns bigint` columns: the number of assign and unassign events in the `[from_offset, to_offset]` range.
 - The `activations` and `deactivations` SQL functions return every activation (create or assign) and every deactivation (archive or unassign) in the `[from_offset, to_offset]` range. As in `archives`, `deactivation_type` is `NULL` on rows archived by PQS 3.7 or older. `from_offset` defaults to `coalesce(pruned_offset(), oldest_offset())`, as in `archives`. A `from_offset` before the pruned offset raises an error. Divulged-only contracts are not returned.
 

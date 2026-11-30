@@ -11,10 +11,10 @@ alter table __contracts rename column archived_at_ix to deactivated_at_ix;
 
 alter table __contracts
   add column created_effective_at timestamp with time zone,
+  add column activated_at_record_time timestamp with time zone,
   add column activation_type activation_type not null default 'create',
   -- keep null values in legacy archived rows to avoid the table rewrite
   add column deactivation_type deactivation_type,
-  add column reassignment_counter bigint not null default 0,
   add column synchronizer_id text;
 
 alter type contract
@@ -30,7 +30,6 @@ alter type contract
     add attribute deactivated_at_offset bigint,
     add attribute deactivated_at_record_time timestamp with time zone,
     add attribute deactivation_type deactivation_type,
-    add attribute reassignment_counter bigint,
     add attribute synchronizer_id text,
     -- tpe_pk is added to optimize deduplication in active function
     add attribute tpe_pk bigint;
