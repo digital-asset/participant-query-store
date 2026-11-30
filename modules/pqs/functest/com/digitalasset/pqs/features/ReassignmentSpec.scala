@@ -550,7 +550,7 @@ object ReassignmentSpec extends SharedMultiSyncLedgerSpec:
           )
           .returns(
             Table {
-              // deduplication by highest reassignment counter
+              // deduplication by highest activated_at_record_time
               dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | assignTx.offset.toLong | "assign" | sync2.id
             }
           )

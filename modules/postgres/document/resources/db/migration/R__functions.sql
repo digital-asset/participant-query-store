@@ -1299,7 +1299,7 @@ Qualified name cannot be ambiguous.
 Only contracts that are active at particular offset are considered.
 Contracts that were only divulged are excluded from the result set.
 When a contract temporarily appears active on several synchronizers,
-only the row with the highest reassignment counter is returned.
+only the assignation with the highest activated_at_record_time is returned.
 $$;
 
 create or replace function contracts(
@@ -1337,7 +1337,7 @@ Qualified name can be:
 - partially qualified, e.g. '<module-path>:<template-name>' or '<template-name>'
 Qualified name cannot be ambiguous.
 Unlike active(), this method also returns archived (including transient), unassigned, and divulged-only contracts. Pruned contracts are not returned.
-When a contract was reassigned between synchronizers, only the row with the highest reassignment counter is returned
+When a contract was reassigned between synchronizers, only the assignation with the highest activated_at_record_time is returned
 (the latest activation when counters are equal).
 Deactivation columns are returned as stored, even when the deactivation happened after the given offset.
 $$;
@@ -1654,7 +1654,7 @@ where c.contract_id = lookup_contract.contract_id
 order by c.tpe_pk, activated_at_record_time desc nulls last
 $$ language sql stable;
 comment on function lookup_contract is $$Look up a contract and its interface views data by contract ID.
-If the contract has been reassigned, only the row with the highest reassignment counter is returned.$$;
+If the contract has been reassigned, only the assignation with the highest activated_at_record_time is returned.$$;
 
 create or replace function lookup_exercises(
     contract_id __exercises.contract_id%type,
