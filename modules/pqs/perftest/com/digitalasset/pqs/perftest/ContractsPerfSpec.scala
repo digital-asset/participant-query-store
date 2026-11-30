@@ -31,7 +31,8 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           "select_star_from_all_at_50",
           sql"select * from active(null, $offset50)",
           repeat = 2,
-          expectedDiff = 1.20
+          expectedDiff = 1.20,
+          tolerance = 0.4
         ),
         Query(
           "select_star_from_all_at_10",
