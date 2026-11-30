@@ -114,7 +114,7 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           baselineSql = Some(sql"select * from creates($blobA, oldest_offset(), $offset100)"),
           repeat = 4,
           expectedDiff = 0.49,
-          tolerance = 0.4,
+          tolerance = 0.4
         ),
         Query(
           "select_star_from_bloba_at_50",
