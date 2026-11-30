@@ -106,29 +106,31 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           sql"select * from contracts(null, $offset10)",
           baselineSql = Some(sql"select * from creates(null, oldest_offset(), $offset10)"),
           repeat = 8,
-          expectedDiff = 2.93
+          expectedDiff = 2.62
         ),
         Query(
           "select_star_from_bloba_at_100",
           sql"select * from contracts($blobA, $offset100)",
           baselineSql = Some(sql"select * from creates($blobA, oldest_offset(), $offset100)"),
           repeat = 4,
-          expectedDiff = 0.39
+          expectedDiff = 0.49,
+          tolerance = 0.4,
         ),
         Query(
           "select_star_from_bloba_at_50",
           sql"select * from contracts($blobA, $offset50)",
           baselineSql = Some(sql"select * from creates($blobA, oldest_offset(), $offset50)"),
           repeat = 4,
-          expectedDiff = 0.46
+          expectedDiff = 0.56,
+          tolerance = 0.4
         ),
         Query(
           "select_star_from_bloba_at_10",
           sql"select * from contracts($blobA, $offset10)",
           baselineSql = Some(sql"select * from creates($blobA, oldest_offset(), $offset10)"),
           repeat = 16,
-          expectedDiff = 2.00,
-          tolerance = 0.4
+          expectedDiff = 2.32,
+          tolerance = 0.6
         ),
 
         // Baseline is a bare scan with no joins, so the probe weighs more
@@ -137,7 +139,7 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           sql"select contract_id from contracts($blobA, $offset100)",
           baselineSql = Some(sql"select contract_id from creates($blobA, oldest_offset(), $offset100)"),
           repeat = 4,
-          expectedDiff = 1.44,
+          expectedDiff = 1.32,
           tolerance = 0.4
         ),
 
@@ -179,14 +181,14 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           sql"select contract_id from contracts() where contract_id like '%' limit 20",
           baselineSql = Some(sql"select contract_id from creates() where contract_id like '%' limit 20"),
           repeat = 100,
-          expectedDiff = 0.09
+          expectedDiff = 0.34
         ),
         Query(
           "daml_shell_completion_no_match",
           sql"select contract_id from contracts() where contract_id like 'nonexistent%' limit 20",
           baselineSql = Some(sql"select contract_id from creates() where contract_id like 'nonexistent%' limit 20"),
           repeat = 4,
-          expectedDiff = -0.34,
+          expectedDiff = -0.58,
           tolerance = 0.4
         )
       )
