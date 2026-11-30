@@ -25,7 +25,6 @@ create type activation as
     activated_at_record_time timestamp with time zone,
     activation_type          activation_type,
     witnesses                text[],
-    reassignment_counter     bigint,
     source_synchronizer_id   text,
     synchronizer_id          text
 );
@@ -56,7 +55,6 @@ create type deactivation as
     deactivated_at_record_time timestamp with time zone,
     deactivation_type        deactivation_type,
     witnesses                text[],
-    reassignment_counter     bigint,
     synchronizer_id          text,
     target_synchronizer_id   text
 );

@@ -102,7 +102,6 @@ CREATE TYPE public.activation AS (
 	activated_at_record_time timestamp with time zone,
 	activation_type public.activation_type,
 	witnesses text[],
-	reassignment_counter bigint,
 	source_synchronizer_id text,
 	synchronizer_id text
 );
@@ -172,7 +171,6 @@ CREATE TYPE public.contract AS (
 	deactivated_at_offset bigint,
 	deactivated_at_record_time timestamp with time zone,
 	deactivation_type public.deactivation_type,
-	reassignment_counter bigint,
 	synchronizer_id text,
 	tpe_pk bigint
 );
@@ -217,7 +215,6 @@ CREATE TYPE public.deactivation AS (
 	deactivated_at_record_time timestamp with time zone,
 	deactivation_type public.deactivation_type,
 	witnesses text[],
-	reassignment_counter bigint,
 	synchronizer_id text,
 	target_synchronizer_id text
 );
@@ -362,7 +359,7 @@ select tpe.template_fqn,
        ae.event_id,
        c.activated_at_ix,
        at."offset",
-       at.record_time,
+       c.activated_at_record_time,
        c.activation_type,
        c.deactivate_event_pk,
        de.event_id,
@@ -370,7 +367,6 @@ select tpe.template_fqn,
        dt."offset",
        dt.record_time,
        c.deactivation_type,
-       c.reassignment_counter,
        c.synchronizer_id,
        c.tpe_pk
 from __contracts c
@@ -1065,7 +1061,6 @@ select c.template_fqn,
        c.activated_at_record_time,
        c.activation_type,
        c.witnesses,
-       c.reassignment_counter,
        r.source_synchronizer_id,
        c.synchronizer_id
 from __contracts(qname) c
@@ -1086,7 +1081,7 @@ select c.*
 from __contracts(qname) c
 where c.life_ix @> (select __nearest_ix_floor("offset"))
     and not c.divulged_only -- exclude contracts that were merely divulged
-    -- Deduplicate reassigned contracts by keeping the highest reassignment_counter.
+    -- Deduplicate reassigned contracts by keeping the highest activated_at_record_time.
     -- Expressed as an anti-join rather than DISTINCT ON so that caller predicates (e.g. WHERE payload ->> 'x' = ?)
     -- can be pushed down to the contract index scan instead of running after a full sort.
     and not exists (
@@ -1098,13 +1093,8 @@ where c.life_ix @> (select __nearest_ix_floor("offset"))
             and newer.contract_id = c.contract_id
             and not newer.divulged_only
             and (
-                    newer.reassignment_counter > c.reassignment_counter
-                    -- tie on reassignment_counter:
-                    -- the PN does not guarantee that reassignment_counter is unique per contract
-                    or (
-                        newer.reassignment_counter = c.reassignment_counter
-                        and newer.activated_at_ix > c.activated_at_ix
-                    )
+                    (c.activated_at_record_time is null and newer.activated_at_record_time is not null)
+                    or newer.activated_at_record_time > c.activated_at_record_time
                 )
     )
 $$;
@@ -1156,7 +1146,6 @@ CREATE FUNCTION public.archives(qname text DEFAULT NULL::text, from_offset bigin
         c.deactivated_at_offset,
         c.deactivated_at_record_time,
         c.deactivation_type,
-        c.reassignment_counter,
         c.synchronizer_id,
         c.tpe_pk
     from __contracts(qname) c
@@ -1174,7 +1163,7 @@ CREATE FUNCTION public.contracts(qname text DEFAULT NULL::text, "offset" bigint 
     AS $$
 select c.*
 from __contracts(qname) c
-    -- Deduplicate reassigned contracts by keeping the highest reassignment_counter.
+    -- Deduplicate reassigned contracts by keeping the highest activated_at_record_time.
     -- Expressed as a LATERAL anti-join rather than NOT EXISTS, which the planner can turn into a hash anti-join
     -- that reads every contract before returning the first row.
     left join lateral (
@@ -1186,11 +1175,8 @@ from __contracts(qname) c
             and newer.activation_type = 'assign'
             and newer.activated_at_ix <= (select __nearest_ix_floor("offset"))
             and (
-                    newer.reassignment_counter > c.reassignment_counter
-                    or (
-                        newer.reassignment_counter = c.reassignment_counter
-                        and newer.activated_at_ix > c.activated_at_ix
-                    )
+                    (c.activated_at_record_time is null and newer.activated_at_record_time is not null)
+                    or newer.activated_at_record_time > c.activated_at_record_time
                 )
         limit 1
     ) newer on newer.contract_id = c.contract_id
@@ -1263,7 +1249,6 @@ select c.template_fqn,
        c.deactivated_at_record_time,
        c.deactivation_type,
        e.witnesses,
-       r.reassignment_counter,
        c.synchronizer_id,
        r.target_synchronizer_id
 from __contracts(qname) c
@@ -1307,7 +1292,7 @@ CREATE FUNCTION public.lookup_contract(contract_id text, qname text DEFAULT NULL
 select distinct on (c.tpe_pk) c.*
 from __contracts(qname) c
 where c.contract_id = lookup_contract.contract_id
-order by c.tpe_pk, reassignment_counter desc
+order by c.tpe_pk, activated_at_record_time desc nulls last
 $$;
 
 
@@ -2136,9 +2121,9 @@ CREATE TABLE public.__contracts (
     creation_package_id text,
     contract_key_hash bytea,
     created_effective_at timestamp with time zone,
+    activated_at_record_time timestamp with time zone,
     activation_type public.activation_type DEFAULT 'create'::public.activation_type NOT NULL,
     deactivation_type public.deactivation_type,
-    reassignment_counter bigint DEFAULT 0 NOT NULL,
     synchronizer_id text
 )
 PARTITION BY LIST (tpe_pk);
@@ -2168,9 +2153,9 @@ CREATE TABLE public.__contracts_1 (
     creation_package_id text,
     contract_key_hash bytea,
     created_effective_at timestamp with time zone,
+    activated_at_record_time timestamp with time zone,
     activation_type public.activation_type DEFAULT 'create'::public.activation_type NOT NULL,
     deactivation_type public.deactivation_type,
-    reassignment_counter bigint DEFAULT 0 NOT NULL,
     synchronizer_id text
 );
 ALTER TABLE ONLY public.__contracts_1 ALTER COLUMN metadata SET STORAGE EXTERNAL;
