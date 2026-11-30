@@ -9,7 +9,15 @@ paths:
 
 - Extend `SharedMultiSyncLedgerSpec` only for behaviour that needs several synchronizers, and
   `SharedLedgerAndPostgresTest` otherwise. `FuncTestDefault` starts no infrastructure;
-  `FuncTestStandalone` gives each test its own.
+  `FuncTestStandalone` gives each test its own. Reuse the helpers of sibling specs before writing new
+  ones, and keep additions to `services/daml/Ledger.scala` to thin passthroughs.
+- Give a new SQL function one dedicated test for its correctness instead of assertions spread over
+  existing specs. Test the behaviour the issue promises, not design decisions.
+- Write every `funcTest` label as a literal; pass a variant flag to a helper that builds the body.
+- `When:` replaces its effect's result with `assertCompletes`, so an assertion or `Capture.capture`
+  inside it is never checked: assert and capture in `Then:`, `And:` or `Expect:`.
+- Contracts seeded from the active contract set all share one `ix`, so their order is random: compare
+  several such rows with `hasSameElements`, not an ordered `returns`.
 - Use `retryUntilTimeout` only for state still settling when the step returns, e.g. data written by a
   running `Pqs.pipeline`; after `Pqs.runPipeline`, which waits for PQS to exit, assert directly.
 - In new code, call named methods with dot syntax (`x.is(y)`), not infix as older specs do; symbolic
