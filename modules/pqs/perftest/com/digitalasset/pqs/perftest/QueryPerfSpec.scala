@@ -16,7 +16,7 @@ import zio.test.*
 import zio.jdbc.SqlFragment
 
 trait QueryPerfSpec[T] extends FuncTest[Ledger & Postgres & Parties]:
-  protected def pqsLimits = ContainerLimits(cpus = 2.0, memoryGiB = 0.8)
+  protected def pqsLimits = ContainerLimits(cpus = 2.0, memoryGiB = 1.0)
   protected def executeQuery(sql: SqlFragment): ZIO[Database, Throwable, T]
 
   def perfTest(name: String, source: Datasource = Datasource.TransactionStream)(

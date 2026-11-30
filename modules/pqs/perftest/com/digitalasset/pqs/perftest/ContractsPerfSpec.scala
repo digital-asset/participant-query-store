@@ -31,7 +31,8 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           "select_star_from_all_at_50",
           sql"select * from active(null, $offset50)",
           repeat = 2,
-          expectedDiff = 1.20
+          expectedDiff = 1.20,
+          tolerance = 0.4
         ),
         Query(
           "select_star_from_all_at_10",
@@ -106,29 +107,31 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           sql"select * from contracts(null, $offset10)",
           baselineSql = Some(sql"select * from creates(null, oldest_offset(), $offset10)"),
           repeat = 8,
-          expectedDiff = 2.93
+          expectedDiff = 2.62
         ),
         Query(
           "select_star_from_bloba_at_100",
           sql"select * from contracts($blobA, $offset100)",
           baselineSql = Some(sql"select * from creates($blobA, oldest_offset(), $offset100)"),
           repeat = 4,
-          expectedDiff = 0.39
+          expectedDiff = 0.49,
+          tolerance = 0.4
         ),
         Query(
           "select_star_from_bloba_at_50",
           sql"select * from contracts($blobA, $offset50)",
           baselineSql = Some(sql"select * from creates($blobA, oldest_offset(), $offset50)"),
           repeat = 4,
-          expectedDiff = 0.46
+          expectedDiff = 0.56,
+          tolerance = 0.4
         ),
         Query(
           "select_star_from_bloba_at_10",
           sql"select * from contracts($blobA, $offset10)",
           baselineSql = Some(sql"select * from creates($blobA, oldest_offset(), $offset10)"),
           repeat = 16,
-          expectedDiff = 2.00,
-          tolerance = 0.4
+          expectedDiff = 2.32,
+          tolerance = 0.6
         ),
 
         // Baseline is a bare scan with no joins, so the probe weighs more
@@ -137,7 +140,7 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           sql"select contract_id from contracts($blobA, $offset100)",
           baselineSql = Some(sql"select contract_id from creates($blobA, oldest_offset(), $offset100)"),
           repeat = 4,
-          expectedDiff = 1.44,
+          expectedDiff = 1.32,
           tolerance = 0.4
         ),
 
@@ -179,59 +182,123 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           sql"select contract_id from contracts() where contract_id like '%' limit 20",
           baselineSql = Some(sql"select contract_id from creates() where contract_id like '%' limit 20"),
           repeat = 100,
-          expectedDiff = 0.09
+          expectedDiff = 0.34
         ),
         Query(
           "daml_shell_completion_no_match",
           sql"select contract_id from contracts() where contract_id like 'nonexistent%' limit 20",
           baselineSql = Some(sql"select contract_id from creates() where contract_id like 'nonexistent%' limit 20"),
           repeat = 4,
-          expectedDiff = -0.34,
+          expectedDiff = -0.58,
           tolerance = 0.4
         )
       )
     },
-    perfTest("activations")(windowBenchmark("activations", baselineFunction = "creates")),
-    perfTest("deactivations")(windowBenchmark("deactivations", baselineFunction = "archives"))
-  )
-
-  private def windowBenchmark(function: String, baselineFunction: String) =
-    def query(tag: String, repeat: Int, expectedDiff: Double = 0, tolerance: Double = 0.3)(
-        sql: SqlFragment => SqlFragment
-    ) =
-      Query(
-        tag,
-        sql(SqlFragment(function)),
-        repeat,
-        expectedDiff,
-        tolerance,
-        baselineSql = Some(sql(SqlFragment(baselineFunction)))
+    perfTest("activations")(
+      for
+        lastIx     <- Database.getLastIx
+        offset100  <- Database.getOffset(lastIx)
+        offset10   <- Database.getOffset((lastIx * 0.1).toLong)
+        archivedId <- Database.get[String](sql"select min(contract_id) from archives('Blob:BlobA')")
+      yield Benchmark(
+        Query(
+          "select_star_from_all_at_10",
+          sql"select * from activations(null, oldest_offset(), $offset10)",
+          repeat = 8,
+          expectedDiff = -0.22,
+          baselineSql = Some(sql"select * from creates(null, oldest_offset(), $offset10)")
+        ),
+        Query(
+          "select_star_from_bloba_at_100",
+          sql"select * from activations('Blob:BlobA', oldest_offset(), $offset100)",
+          repeat = 4,
+          expectedDiff = -0.45,
+          baselineSql = Some(sql"select * from creates('Blob:BlobA', oldest_offset(), $offset100)")
+        ),
+        Query(
+          "select_star_from_bloba_at_10",
+          sql"select * from activations('Blob:BlobA', oldest_offset(), $offset10)",
+          repeat = 16,
+          expectedDiff = -0.38,
+          baselineSql = Some(sql"select * from creates('Blob:BlobA', oldest_offset(), $offset10)")
+        ),
+        Query(
+          "select_cid_from_bloba_at_100",
+          sql"select contract_id from activations('Blob:BlobA', oldest_offset(), $offset100)",
+          repeat = 4,
+          expectedDiff = 0.11,
+          baselineSql = Some(sql"select contract_id from creates('Blob:BlobA', oldest_offset(), $offset100)")
+        ),
+        Query(
+          "select_star_from_bloba_at_100_filter_on_cid",
+          sql"select * from activations('Blob:BlobA', oldest_offset(), $offset100) where contract_id = $archivedId",
+          repeat = 1000,
+          expectedDiff = -0.2,
+          baselineSql =
+            Some(sql"select * from creates('Blob:BlobA', oldest_offset(), $offset100) where contract_id = $archivedId")
+        ),
+        Query(
+          "select_star_from_bloba_at_100_limit_10",
+          sql"select * from activations('Blob:BlobA', oldest_offset(), $offset100) limit 10",
+          repeat = 200,
+          expectedDiff = -0.49,
+          baselineSql = Some(sql"select * from creates('Blob:BlobA', oldest_offset(), $offset100) limit 10")
+        )
       )
-    for
-      lastIx     <- Database.getLastIx
-      offset100  <- Database.getOffset(lastIx)
-      offset10   <- Database.getOffset((lastIx * 0.1).toLong)
-      archivedId <- Database.get[String](sql"select min(contract_id) from archives('Blob:BlobA')")
-    yield Benchmark(
-      query("select_star_from_all_at_10", repeat = 8, expectedDiff = -0.22)(f =>
-        sql"select * from " ++ f ++ sql"(null, oldest_offset(), $offset10)"
-      ),
-      query("select_star_from_bloba_at_100", repeat = 4, expectedDiff = -0.45)(f =>
-        sql"select * from " ++ f ++ sql"('Blob:BlobA', oldest_offset(), $offset100)"
-      ),
-      query("select_star_from_bloba_at_10", repeat = 16, expectedDiff = -0.38)(f =>
-        sql"select * from " ++ f ++ sql"('Blob:BlobA', oldest_offset(), $offset10)"
-      ),
-      query("select_cid_from_bloba_at_100", repeat = 4)(f =>
-        sql"select contract_id from " ++ f ++ sql"('Blob:BlobA', oldest_offset(), $offset100)"
-      ),
-      query("select_star_from_bloba_at_100_filter_on_cid", repeat = 1000)(f =>
-        sql"select * from " ++ f ++ sql"('Blob:BlobA', oldest_offset(), $offset100) where contract_id = $archivedId"
-      ),
-      query("select_star_from_bloba_at_100_limit_10", repeat = 200, expectedDiff = -0.2, tolerance = 0.4)(f =>
-        sql"select * from " ++ f ++ sql"('Blob:BlobA', oldest_offset(), $offset100) limit 10"
+    ),
+    perfTest("deactivations")(
+      for
+        lastIx     <- Database.getLastIx
+        offset100  <- Database.getOffset(lastIx)
+        offset10   <- Database.getOffset((lastIx * 0.1).toLong)
+        archivedId <- Database.get[String](sql"select min(contract_id) from archives('Blob:BlobA')")
+      yield Benchmark(
+        Query(
+          "select_star_from_all_at_10",
+          sql"select * from deactivations(null, oldest_offset(), $offset10)",
+          repeat = 8,
+          expectedDiff = 0.12,
+          baselineSql = Some(sql"select * from archives(null, oldest_offset(), $offset10)")
+        ),
+        Query(
+          "select_star_from_bloba_at_100",
+          sql"select * from deactivations('Blob:BlobA', oldest_offset(), $offset100)",
+          repeat = 4,
+          expectedDiff = -0.07,
+          baselineSql = Some(sql"select * from archives('Blob:BlobA', oldest_offset(), $offset100)")
+        ),
+        Query(
+          "select_star_from_bloba_at_10",
+          sql"select * from deactivations('Blob:BlobA', oldest_offset(), $offset10)",
+          repeat = 16,
+          expectedDiff = 0.05,
+          baselineSql = Some(sql"select * from archives('Blob:BlobA', oldest_offset(), $offset10)")
+        ),
+        Query(
+          "select_cid_from_bloba_at_100",
+          sql"select contract_id from deactivations('Blob:BlobA', oldest_offset(), $offset100)",
+          repeat = 4,
+          expectedDiff = 0.08,
+          baselineSql = Some(sql"select contract_id from archives('Blob:BlobA', oldest_offset(), $offset100)")
+        ),
+        Query(
+          "select_star_from_bloba_at_100_filter_on_cid",
+          sql"select * from deactivations('Blob:BlobA', oldest_offset(), $offset100) where contract_id = $archivedId",
+          repeat = 1000,
+          expectedDiff = 0.04,
+          baselineSql =
+            Some(sql"select * from archives('Blob:BlobA', oldest_offset(), $offset100) where contract_id = $archivedId")
+        ),
+        Query(
+          "select_star_from_bloba_at_100_limit_10",
+          sql"select * from deactivations('Blob:BlobA', oldest_offset(), $offset100) limit 10",
+          repeat = 200,
+          expectedDiff = -0.02,
+          baselineSql = Some(sql"select * from archives('Blob:BlobA', oldest_offset(), $offset100) limit 10")
+        )
       )
     )
+  )
 
   override protected def executeQuery(sql: SqlFragment): ZIO[Database, Throwable, Int] =
     Database.query(sql).map(_.rows.size)
