@@ -209,8 +209,7 @@ object `package` extends RootModule { root =>
       "okhttp3.**",               // OkHttp references optional Android/Conscrypt/BouncyCastle JSSE classes
       "buildinfo.**",             // excluded zio-constraintless but ProGuard still warns about cross-references
       "zio.constraintless.**", // zio-constraintless JAR excluded from runClasspath; zio-schema refs are compile-time only
-      "dotty.tools.dotc.transform.**",
-      "scala.quoted.runtime.**",
+      "com.daml.nameof.NameOfImpl$", // macro, compile-time only
       "lombok.Generated",
       "org.checkerframework.**",
       "org.osgi.annotation.bundle.Export",

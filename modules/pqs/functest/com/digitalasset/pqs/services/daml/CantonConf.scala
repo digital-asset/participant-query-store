@@ -410,7 +410,7 @@ final case class CantonConf(version: String, protocolVersion: Int):
         |    config {
         |      $sequencerStorage
         |    }
-        |    type = "reference"
+        |    type = "BFT"
         |  }
         |  public-api {
         |    address = "0.0.0.0"

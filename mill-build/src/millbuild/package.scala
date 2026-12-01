@@ -14,11 +14,11 @@ package object millbuild {
 
     // Latest snapshot: https://console.cloud.google.com/artifacts/docker/da-images/europe/public-unstable/components%2Fdamlc
     // Latest stable: https://console.cloud.google.com/artifacts/docker/da-images/europe/public/components%2Fdamlc
-    val damlc = "3.8.0-snapshot.20261029.14905.0.v13b36f00"
+    val damlc = "3.8.0-snapshot.20261120.14936.0.vb226c32a"
 
     // Latest snapshot: https://console.cloud.google.com/artifacts/docker/da-images/europe/public-unstable/docker%2Fcanton-base
     // Latest stable: https://console.cloud.google.com/artifacts/docker/da-images/europe/public/docker%2Fcanton-base
-    val canton = "3.8.0-snapshot.20261029.21038.0.v135bb7c3"
+    val canton = "3.8.0-snapshot.20261130.21443.0.vdc11b944"
 
     val bouncyCastle = "1.87"
     val dockerClient = "3.4.0"
@@ -90,13 +90,7 @@ package object millbuild {
     object canton {
       val ledgerApiProto = ivy"com.daml:ledger-api-proto:${V.canton}"
       val ledgerApi      = ivy"com.daml::ledger-api-scala:${V.canton}".withDottyCompat(V.scala)
-
-      def archiveReader(implicit ctx: Ctx) = ivy"com.daml::daml-lf-archive:${V.canton}"
-        .withDottyCompat(V.scala)
-        .exclude(
-          "org.scala-lang" -> "scala-compiler",
-          "org.scala-lang" -> "scala-reflect"
-        )
+      val archiveReader = ivy"com.daml::daml-lf-archive:${V.canton}".withDottyCompat(V.scala)
     }
 
     val fastparse  = ivy"com.lihaoyi::fastparse:3.1.1"
