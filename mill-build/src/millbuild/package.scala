@@ -178,7 +178,7 @@ package object millbuild {
     val sbtTestInterface = ivy"org.scala-sbt:test-interface:1.0"
 
     object jdbc {
-      val postgres = ivy"org.postgresql:postgresql:42.7.11"
+      val postgres = ivy"org.postgresql:postgresql:42.7.14"
     }
 
     object bouncyCastle {
