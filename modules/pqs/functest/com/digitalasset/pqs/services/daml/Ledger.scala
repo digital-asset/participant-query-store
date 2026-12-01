@@ -471,7 +471,7 @@ object Ledger:
       hostname: String,
       dockerImage: String,
       cantonFiles: Seq[(os.Path, String | Array[Byte])],
-      limits: ContainerLimits = ContainerLimits(cpus = 4.0, memoryGiB = 4.0)
+      limits: ContainerLimits = ContainerLimits(cpus = 4.0, memoryGiB = 2.0)
   ): ZIO[FTEnv & Docker & Scope, Throwable, Ledger] =
     for
       showCantonLogs <- FTEnv.showCantonLogs
