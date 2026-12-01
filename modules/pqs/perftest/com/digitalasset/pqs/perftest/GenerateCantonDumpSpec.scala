@@ -29,18 +29,19 @@ object GenerateCantonDumpSpec extends FuncTestStandalone:
         // Run in its own scope so the Ledger is stopped before we generate the dumps
         // TODO Closing the scope is slow because Canton participant node fails to close gracefully
         ZIO.scoped {
-          val layer = Ledger.instanceWithPgStorage(bootstrap = true, limits = ContainerLimits(cpus = 4.0, memoryGiB = 4.0))
-            >+> DamlSdk.deploy(Dars.seedAndBlobs)
-            >+> DamlSdk.parties(alice)
-            // create 20K tx and 1M contracts, including ~250K active blobs
-            >+> ZLayer.fromZIO(
-              hydrateLedger(
-                alice,
-                totalTx = 20_000,
-                totalContracts = 1_000_000,
-                activeRatio = 0.25
+          val layer =
+            Ledger.instanceWithPgStorage(bootstrap = true, limits = ContainerLimits(cpus = 4.0, memoryGiB = 4.0))
+              >+> DamlSdk.deploy(Dars.seedAndBlobs)
+              >+> DamlSdk.parties(alice)
+              // create 20K tx and 1M contracts, including ~250K active blobs
+              >+> ZLayer.fromZIO(
+                hydrateLedger(
+                  alice,
+                  totalTx = 20_000,
+                  totalContracts = 1_000_000,
+                  activeRatio = 0.25
+                )
               )
-            )
           layer.build
         }
 

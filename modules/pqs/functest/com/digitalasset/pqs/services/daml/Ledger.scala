@@ -57,7 +57,10 @@ object Ledger:
     yield svc
   )
 
-  def instanceWithPgStorage(bootstrap: Boolean, limits: ContainerLimits = ContainerLimits(cpus = 4.0, memoryGiB = 2.0)): RLayer[FTEnv & Docker & Postgres, Ledger] = ZLayer.scoped(
+  def instanceWithPgStorage(
+      bootstrap: Boolean,
+      limits: ContainerLimits = ContainerLimits(cpus = 4.0, memoryGiB = 2.0)
+  ): RLayer[FTEnv & Docker & Postgres, Ledger] = ZLayer.scoped(
     for
       conf     <- CantonConf.load()
       pg       <- ZIO.service[Postgres]
