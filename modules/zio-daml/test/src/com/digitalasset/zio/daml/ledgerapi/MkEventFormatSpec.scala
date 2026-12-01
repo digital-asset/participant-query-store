@@ -90,20 +90,16 @@ object MkEventFormatSpec extends ZIOSpecDefault:
         val knownIds = new DamlSchema(schemaWithoutInterfaces, acceptAllContracts, acceptAllMetadata)
 
         assertTrue(
-          mkEventFormat(AsAnyParty, knownIds) == EventFormat(
-            filtersByParty = Map.empty,
-            filtersForAnyParty = Some(
-              Filters(
-                Seq(
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.WildcardFilter(
-                      WildcardFilter(includeCreatedEventBlob = true)
-                    )
+          mkEventFormat(AsAnyParty, knownIds) == EventFormat.defaultInstance.withFiltersForAnyParty(
+            Filters(
+              Seq(
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.WildcardFilter(
+                    WildcardFilter(includeCreatedEventBlob = true)
                   )
                 )
               )
-            ),
-            verbose = false
+            )
           )
         )
       },
@@ -111,38 +107,34 @@ object MkEventFormatSpec extends ZIOSpecDefault:
         val knownIds = new DamlSchema(schemaWithInterfaces, acceptAllContracts, acceptAllMetadata)
 
         assertTrue(
-          mkEventFormat(AsAnyParty, knownIds) == EventFormat(
-            filtersByParty = Map.empty,
-            filtersForAnyParty = Some(
-              Filters(
-                Seq(
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.WildcardFilter(
-                      WildcardFilter(includeCreatedEventBlob = true)
+          mkEventFormat(AsAnyParty, knownIds) == EventFormat.defaultInstance.withFiltersForAnyParty(
+            Filters(
+              Seq(
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.WildcardFilter(
+                    WildcardFilter(includeCreatedEventBlob = true)
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.InterfaceFilter(
+                    InterfaceFilter(
+                      interfaceId = Some(interface1.toRefId),
+                      includeInterfaceView = true,
+                      includeCreatedEventBlob = true
                     )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.InterfaceFilter(
-                      InterfaceFilter(
-                        interfaceId = Some(interface1.toRefId),
-                        includeInterfaceView = true,
-                        includeCreatedEventBlob = true
-                      )
-                    )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.InterfaceFilter(
-                      InterfaceFilter(
-                        interfaceId = Some(interface2.toRefId),
-                        includeInterfaceView = true,
-                        includeCreatedEventBlob = true
-                      )
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.InterfaceFilter(
+                    InterfaceFilter(
+                      interfaceId = Some(interface2.toRefId),
+                      includeInterfaceView = true,
+                      includeCreatedEventBlob = true
                     )
                   )
                 )
               )
-            ),
-            verbose = false
+            )
           )
         )
       },
@@ -150,20 +142,16 @@ object MkEventFormatSpec extends ZIOSpecDefault:
         val knownIds = new DamlSchema(schemaWithoutInterfaces, acceptAllContracts, rejectAllMetadata)
 
         assertTrue(
-          mkEventFormat(AsAnyParty, knownIds) == EventFormat(
-            filtersByParty = Map.empty,
-            filtersForAnyParty = Some(
-              Filters(
-                Seq(
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.WildcardFilter(
-                      WildcardFilter(includeCreatedEventBlob = false)
-                    )
+          mkEventFormat(AsAnyParty, knownIds) == EventFormat.defaultInstance.withFiltersForAnyParty(
+            Filters(
+              Seq(
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.WildcardFilter(
+                    WildcardFilter(includeCreatedEventBlob = false)
                   )
                 )
               )
-            ),
-            verbose = false
+            )
           )
         )
       },
@@ -171,38 +159,34 @@ object MkEventFormatSpec extends ZIOSpecDefault:
         val knownIds = new DamlSchema(schemaWithInterfaces, acceptAllContracts, rejectAllMetadata)
 
         assertTrue(
-          mkEventFormat(AsAnyParty, knownIds) == EventFormat(
-            filtersByParty = Map.empty,
-            filtersForAnyParty = Some(
-              Filters(
-                Seq(
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.WildcardFilter(
-                      WildcardFilter(includeCreatedEventBlob = false)
+          mkEventFormat(AsAnyParty, knownIds) == EventFormat.defaultInstance.withFiltersForAnyParty(
+            Filters(
+              Seq(
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.WildcardFilter(
+                    WildcardFilter(includeCreatedEventBlob = false)
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.InterfaceFilter(
+                    InterfaceFilter(
+                      interfaceId = Some(interface1.toRefId),
+                      includeInterfaceView = true,
+                      includeCreatedEventBlob = false
                     )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.InterfaceFilter(
-                      InterfaceFilter(
-                        interfaceId = Some(interface1.toRefId),
-                        includeInterfaceView = true,
-                        includeCreatedEventBlob = false
-                      )
-                    )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.InterfaceFilter(
-                      InterfaceFilter(
-                        interfaceId = Some(interface2.toRefId),
-                        includeInterfaceView = true,
-                        includeCreatedEventBlob = false
-                      )
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.InterfaceFilter(
+                    InterfaceFilter(
+                      interfaceId = Some(interface2.toRefId),
+                      includeInterfaceView = true,
+                      includeCreatedEventBlob = false
                     )
                   )
                 )
               )
-            ),
-            verbose = false
+            )
           )
         )
       },
@@ -211,25 +195,21 @@ object MkEventFormatSpec extends ZIOSpecDefault:
           new DamlSchema(schemaWithoutInterfaces, acceptAllContracts, selectiveMetadata(template2))
 
         assertTrue(
-          mkEventFormat(AsAnyParty, knownIds) == EventFormat(
-            filtersByParty = Map.empty,
-            filtersForAnyParty = Some(
-              Filters(
-                Seq(
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.WildcardFilter(
-                      WildcardFilter(includeCreatedEventBlob = false)
-                    )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.TemplateFilter(
-                      TemplateFilter(templateId = Some(template2.toRefId), includeCreatedEventBlob = true)
-                    )
+          mkEventFormat(AsAnyParty, knownIds) == EventFormat.defaultInstance.withFiltersForAnyParty(
+            Filters(
+              Seq(
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.WildcardFilter(
+                    WildcardFilter(includeCreatedEventBlob = false)
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.TemplateFilter(
+                    TemplateFilter(templateId = Some(template2.toRefId), includeCreatedEventBlob = true)
                   )
                 )
               )
-            ),
-            verbose = false
+            )
           )
         )
       },
@@ -238,43 +218,39 @@ object MkEventFormatSpec extends ZIOSpecDefault:
           new DamlSchema(schemaWithInterfaces, acceptAllContracts, selectiveMetadata(interface2, template2))
 
         assertTrue(
-          mkEventFormat(AsAnyParty, knownIds) == EventFormat(
-            filtersByParty = Map.empty,
-            filtersForAnyParty = Some(
-              Filters(
-                Seq(
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.WildcardFilter(
-                      WildcardFilter(includeCreatedEventBlob = false)
+          mkEventFormat(AsAnyParty, knownIds) == EventFormat.defaultInstance.withFiltersForAnyParty(
+            Filters(
+              Seq(
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.WildcardFilter(
+                    WildcardFilter(includeCreatedEventBlob = false)
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.TemplateFilter(
+                    TemplateFilter(templateId = Some(template2.toRefId), includeCreatedEventBlob = true)
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.InterfaceFilter(
+                    InterfaceFilter(
+                      interfaceId = Some(interface1.toRefId),
+                      includeInterfaceView = true,
+                      includeCreatedEventBlob = false
                     )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.TemplateFilter(
-                      TemplateFilter(templateId = Some(template2.toRefId), includeCreatedEventBlob = true)
-                    )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.InterfaceFilter(
-                      InterfaceFilter(
-                        interfaceId = Some(interface1.toRefId),
-                        includeInterfaceView = true,
-                        includeCreatedEventBlob = false
-                      )
-                    )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.InterfaceFilter(
-                      InterfaceFilter(
-                        interfaceId = Some(interface2.toRefId),
-                        includeInterfaceView = true,
-                        includeCreatedEventBlob = true
-                      )
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.InterfaceFilter(
+                    InterfaceFilter(
+                      interfaceId = Some(interface2.toRefId),
+                      includeInterfaceView = true,
+                      includeCreatedEventBlob = true
                     )
                   )
                 )
               )
-            ),
-            verbose = false
+            )
           )
         )
       }
@@ -285,20 +261,16 @@ object MkEventFormatSpec extends ZIOSpecDefault:
           new DamlSchema(schemaWithoutInterfaces, selectiveContracts(template1), acceptAllMetadata)
 
         assertTrue(
-          mkEventFormat(AsAnyParty, knownIds) == EventFormat(
-            filtersByParty = Map.empty,
-            filtersForAnyParty = Some(
-              Filters(
-                Seq(
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.TemplateFilter(
-                      TemplateFilter(templateId = Some(template1.toRefId), includeCreatedEventBlob = true)
-                    )
+          mkEventFormat(AsAnyParty, knownIds) == EventFormat.defaultInstance.withFiltersForAnyParty(
+            Filters(
+              Seq(
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.TemplateFilter(
+                    TemplateFilter(templateId = Some(template1.toRefId), includeCreatedEventBlob = true)
                   )
                 )
               )
-            ),
-            verbose = false
+            )
           )
         )
       },
@@ -310,38 +282,34 @@ object MkEventFormatSpec extends ZIOSpecDefault:
         )
 
         assertTrue(
-          mkEventFormat(AsAnyParty, knownIds) == EventFormat(
-            filtersByParty = Map.empty,
-            filtersForAnyParty = Some(
-              Filters(
-                Seq(
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.TemplateFilter(
-                      TemplateFilter(templateId = Some(template1.toRefId), includeCreatedEventBlob = true)
+          mkEventFormat(AsAnyParty, knownIds) == EventFormat.defaultInstance.withFiltersForAnyParty(
+            Filters(
+              Seq(
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.TemplateFilter(
+                    TemplateFilter(templateId = Some(template1.toRefId), includeCreatedEventBlob = true)
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.InterfaceFilter(
+                    InterfaceFilter(
+                      interfaceId = Some(interface1.toRefId),
+                      includeInterfaceView = true,
+                      includeCreatedEventBlob = true
                     )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.InterfaceFilter(
-                      InterfaceFilter(
-                        interfaceId = Some(interface1.toRefId),
-                        includeInterfaceView = true,
-                        includeCreatedEventBlob = true
-                      )
-                    )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.InterfaceFilter(
-                      InterfaceFilter(
-                        interfaceId = Some(interface2.toRefId),
-                        includeInterfaceView = true,
-                        includeCreatedEventBlob = true
-                      )
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.InterfaceFilter(
+                    InterfaceFilter(
+                      interfaceId = Some(interface2.toRefId),
+                      includeInterfaceView = true,
+                      includeCreatedEventBlob = true
                     )
                   )
                 )
               )
-            ),
-            verbose = false
+            )
           )
         )
       },
@@ -350,20 +318,16 @@ object MkEventFormatSpec extends ZIOSpecDefault:
           new DamlSchema(schemaWithoutInterfaces, selectiveContracts(template1), rejectAllMetadata)
 
         assertTrue(
-          mkEventFormat(AsAnyParty, knownIds) == EventFormat(
-            filtersByParty = Map.empty,
-            filtersForAnyParty = Some(
-              Filters(
-                Seq(
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.TemplateFilter(
-                      TemplateFilter(templateId = Some(template1.toRefId), includeCreatedEventBlob = false)
-                    )
+          mkEventFormat(AsAnyParty, knownIds) == EventFormat.defaultInstance.withFiltersForAnyParty(
+            Filters(
+              Seq(
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.TemplateFilter(
+                    TemplateFilter(templateId = Some(template1.toRefId), includeCreatedEventBlob = false)
                   )
                 )
               )
-            ),
-            verbose = false
+            )
           )
         )
       },
@@ -375,38 +339,34 @@ object MkEventFormatSpec extends ZIOSpecDefault:
         )
 
         assertTrue(
-          mkEventFormat(AsAnyParty, knownIds) == EventFormat(
-            filtersByParty = Map.empty,
-            filtersForAnyParty = Some(
-              Filters(
-                Seq(
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.TemplateFilter(
-                      TemplateFilter(templateId = Some(template1.toRefId), includeCreatedEventBlob = false)
+          mkEventFormat(AsAnyParty, knownIds) == EventFormat.defaultInstance.withFiltersForAnyParty(
+            Filters(
+              Seq(
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.TemplateFilter(
+                    TemplateFilter(templateId = Some(template1.toRefId), includeCreatedEventBlob = false)
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.InterfaceFilter(
+                    InterfaceFilter(
+                      interfaceId = Some(interface1.toRefId),
+                      includeInterfaceView = true,
+                      includeCreatedEventBlob = false
                     )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.InterfaceFilter(
-                      InterfaceFilter(
-                        interfaceId = Some(interface1.toRefId),
-                        includeInterfaceView = true,
-                        includeCreatedEventBlob = false
-                      )
-                    )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.InterfaceFilter(
-                      InterfaceFilter(
-                        interfaceId = Some(interface2.toRefId),
-                        includeInterfaceView = true,
-                        includeCreatedEventBlob = false
-                      )
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.InterfaceFilter(
+                    InterfaceFilter(
+                      interfaceId = Some(interface2.toRefId),
+                      includeInterfaceView = true,
+                      includeCreatedEventBlob = false
                     )
                   )
                 )
               )
-            ),
-            verbose = false
+            )
           )
         )
       },
@@ -418,20 +378,16 @@ object MkEventFormatSpec extends ZIOSpecDefault:
         )
 
         assertTrue(
-          mkEventFormat(AsAnyParty, knownIds) == EventFormat(
-            filtersByParty = Map.empty,
-            filtersForAnyParty = Some(
-              Filters(
-                Seq(
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.TemplateFilter(
-                      TemplateFilter(templateId = Some(template1.toRefId), includeCreatedEventBlob = true)
-                    )
+          mkEventFormat(AsAnyParty, knownIds) == EventFormat.defaultInstance.withFiltersForAnyParty(
+            Filters(
+              Seq(
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.TemplateFilter(
+                    TemplateFilter(templateId = Some(template1.toRefId), includeCreatedEventBlob = true)
                   )
                 )
               )
-            ),
-            verbose = false
+            )
           )
         )
       },
@@ -445,38 +401,34 @@ object MkEventFormatSpec extends ZIOSpecDefault:
         )
 
         assertTrue(
-          mkEventFormat(AsAnyParty, knownIds) == EventFormat(
-            filtersByParty = Map.empty,
-            filtersForAnyParty = Some(
-              Filters(
-                Seq(
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.TemplateFilter(
-                      TemplateFilter(templateId = Some(template1.toRefId), includeCreatedEventBlob = false)
+          mkEventFormat(AsAnyParty, knownIds) == EventFormat.defaultInstance.withFiltersForAnyParty(
+            Filters(
+              Seq(
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.TemplateFilter(
+                    TemplateFilter(templateId = Some(template1.toRefId), includeCreatedEventBlob = false)
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.InterfaceFilter(
+                    InterfaceFilter(
+                      interfaceId = Some(interface1.toRefId),
+                      includeInterfaceView = true,
+                      includeCreatedEventBlob = false
                     )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.InterfaceFilter(
-                      InterfaceFilter(
-                        interfaceId = Some(interface1.toRefId),
-                        includeInterfaceView = true,
-                        includeCreatedEventBlob = false
-                      )
-                    )
-                  ),
-                  CumulativeFilter(
-                    CumulativeFilter.IdentifierFilter.InterfaceFilter(
-                      InterfaceFilter(
-                        interfaceId = Some(interface2.toRefId),
-                        includeInterfaceView = true,
-                        includeCreatedEventBlob = true
-                      )
+                  )
+                ),
+                CumulativeFilter(
+                  CumulativeFilter.IdentifierFilter.InterfaceFilter(
+                    InterfaceFilter(
+                      interfaceId = Some(interface2.toRefId),
+                      includeInterfaceView = true,
+                      includeCreatedEventBlob = true
                     )
                   )
                 )
               )
-            ),
-            verbose = false
+            )
           )
         )
       }
@@ -521,13 +473,11 @@ object MkEventFormatSpec extends ZIOSpecDefault:
         )
 
         assertTrue(
-          mkEventFormat(userRight, knownIds) == EventFormat(
-            filtersByParty = Map(
+          mkEventFormat(userRight, knownIds) == EventFormat.defaultInstance.withFiltersByParty(
+            Map(
               alice.toString -> expectedFilters,
               bob.toString   -> expectedFilters
-            ),
-            filtersForAnyParty = None,
-            verbose = false
+            )
           )
         )
       }
