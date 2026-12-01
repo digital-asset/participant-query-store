@@ -57,7 +57,7 @@ object Ledger:
     yield svc
   )
 
-  def instanceWithPgStorage(bootstrap: Boolean): RLayer[FTEnv & Docker & Postgres, Ledger] = ZLayer.scoped(
+  def instanceWithPgStorage(bootstrap: Boolean, limits: ContainerLimits = ContainerLimits(cpus = 4.0, memoryGiB = 2.0)): RLayer[FTEnv & Docker & Postgres, Ledger] = ZLayer.scoped(
     for
       conf     <- CantonConf.load()
       pg       <- ZIO.service[Postgres]
@@ -68,7 +68,7 @@ object Ledger:
         usingPostgres = Some(pg.container.hostName, Postgres.port),
         bootstrap = bootstrap
       )
-      svc <- canton(hostname, conf.cantonDockerImage, files)
+      svc <- canton(hostname, conf.cantonDockerImage, files, limits)
     yield svc
   )
 
@@ -468,7 +468,7 @@ object Ledger:
       hostname: String,
       dockerImage: String,
       cantonFiles: Seq[(os.Path, String | Array[Byte])],
-      limits: ContainerLimits = ContainerLimits(cpus = 4.0, memoryGiB = 2.0)
+      limits: ContainerLimits = ContainerLimits(cpus = 4.0, memoryGiB = 4.0)
   ): ZIO[FTEnv & Docker & Scope, Throwable, Ledger] =
     for
       showCantonLogs <- FTEnv.showCantonLogs
