@@ -91,34 +91,30 @@ object ReassignmentSpec extends SharedMultiSyncLedgerSpec:
 
       Expect:
         Database
-          .creates(extraColumns =
-            Seq("created_at_offset", "created_effective_at", "synchronizer_id", "reassignment_counter")
-          )
+          .creates(extraColumns = Seq("created_at_offset", "created_effective_at", "synchronizer_id"))
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | createdAtOffset | createdEffectiveAt | sync1.id | 0
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | createdAtOffset | createdEffectiveAt | sync1.id
             }
           )
       Expect:
         Database
-          .archives(extraColumns =
-            Seq("archived_at_offset", "created_effective_at", "synchronizer_id", "reassignment_counter")
-          )
+          .archives(extraColumns = Seq("archived_at_offset", "created_effective_at", "synchronizer_id"))
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | archivedAtOffset | createdEffectiveAt | sync2.id | 1
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | archivedAtOffset | createdEffectiveAt | sync2.id
             }
           )
       Expect:
-        // lookup_contract returns the row with the highest reassignment_counter
+        // lookup_contract returns the row with the highest activated_at_record_time
         Database
           .lookupContract(
             contractId.get,
-            extraColumns = Seq("created_effective_at", "synchronizer_id", "reassignment_counter")
+            extraColumns = Seq("created_effective_at", "synchronizer_id")
           )
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | createdEffectiveAt | sync2.id | 1
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | createdEffectiveAt | sync2.id
             }
           )
 
@@ -233,15 +229,14 @@ object ReassignmentSpec extends SharedMultiSyncLedgerSpec:
               "deactivated_at_offset",
               "synchronizer_id",
               "target_synchronizer_id",
-              "reassignment_counter::text",
               "archived_effective_at",
               "deactivated_at_record_time"
             )
           )
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | "unassign" | unassignedAtOffset | sync1.id | sync2.id | "1" | isNull | unassignedAtRecordTime
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | "archive" | archivedAtOffset | sync2.id | null | null | not(
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | "unassign" | unassignedAtOffset | sync1.id | sync2.id | isNull | unassignedAtRecordTime
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | "archive" | archivedAtOffset | sync2.id | null | not(
                 isNull
               ) | archivedAtRecordTime
             }
@@ -302,22 +297,22 @@ object ReassignmentSpec extends SharedMultiSyncLedgerSpec:
           .returns(Table(createdAtOffset.capture))
       Expect:
         Database
-          .contracts(extraColumns = Seq("deactivation_type", "synchronizer_id", "reassignment_counter"))
+          .contracts(extraColumns = Seq("deactivation_type", "synchronizer_id"))
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | reassignedCid | "archive" | sync2.id | 1
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | activeCid | null | sync1.id | 0
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | reassignedCid | "archive" | sync2.id
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | activeCid     | null      | sync1.id
             }
           )
       Expect:
         Database
           .contracts(
             offset = Some(createdAtOffset.get),
-            extraColumns = Seq("deactivation_type", "synchronizer_id", "reassignment_counter")
+            extraColumns = Seq("deactivation_type", "synchronizer_id")
           )
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | reassignedCid | "unassign" | sync1.id | 0
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | reassignedCid | "unassign" | sync1.id
             }
           )
     },
@@ -386,12 +381,10 @@ object ReassignmentSpec extends SharedMultiSyncLedgerSpec:
 
       Expect:
         Database
-          .creates(extraColumns =
-            Seq("created_at_offset", "created_effective_at", "synchronizer_id", "reassignment_counter")
-          )
+          .creates(extraColumns = Seq("created_at_offset", "created_effective_at", "synchronizer_id"))
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | createTx.offset.toLong | createdEffectiveAt | sync1.id | 0
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | createTx.offset.toLong | createdEffectiveAt | sync1.id
             }
           )
       Expect:
@@ -401,14 +394,13 @@ object ReassignmentSpec extends SharedMultiSyncLedgerSpec:
               "archived_at_offset",
               "created_effective_at",
               "synchronizer_id",
-              "reassignment_counter",
               "activated_at_record_time",
               "deactivated_at_record_time"
             )
           )
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | archiveTx.offset.toLong | createdEffectiveAt | sync2.id | 1 | assignTx.recordTime | archiveTx.recordTime
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | archiveTx.offset.toLong | createdEffectiveAt | sync2.id | assignTx.recordTime | archiveTx.recordTime
             }
           )
       Expect:
@@ -420,14 +412,13 @@ object ReassignmentSpec extends SharedMultiSyncLedgerSpec:
               "activation_type",
               "created_effective_at",
               "synchronizer_id",
-              "reassignment_counter",
               "activated_at_record_time",
               "deactivated_at_record_time"
             )
           )
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | assignTx.offset.toLong | "assign" | createdEffectiveAt | sync2.id | 1 | assignTx.recordTime | archiveTx.recordTime
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | assignTx.offset.toLong | "assign" | createdEffectiveAt | sync2.id | assignTx.recordTime | archiveTx.recordTime
             }
           )
       Expect:
@@ -439,27 +430,25 @@ object ReassignmentSpec extends SharedMultiSyncLedgerSpec:
               "activation_type",
               "created_effective_at",
               "synchronizer_id",
-              "reassignment_counter",
               "activated_at_record_time",
               "deactivated_at_record_time"
             )
           )
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | createTx.offset.toLong | "create" | createdEffectiveAt | sync1.id | 0 | createTx.recordTime | unassignTx.recordTime
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | createTx.offset.toLong | "create" | createdEffectiveAt | sync1.id | createTx.recordTime | unassignTx.recordTime
             }
           )
       Expect:
-        // lookup_contract returns the row with the highest reassignment_counter
+        // lookup_contract returns the row with the highest activated_at_record_time
         Database
           .lookupContract(
             contractId.get,
-            extraColumns =
-              Seq("synchronizer_id", "reassignment_counter", "activated_at_record_time", "deactivated_at_record_time")
+            extraColumns = Seq("synchronizer_id", "activated_at_record_time", "deactivated_at_record_time")
           )
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | sync2.id | 1 | assignTx.recordTime | archiveTx.recordTime
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | sync2.id | assignTx.recordTime | archiveTx.recordTime
             }
           )
 
@@ -539,30 +528,30 @@ object ReassignmentSpec extends SharedMultiSyncLedgerSpec:
 
       Expect:
         Database
-          .creates(extraColumns = Seq("created_at_offset", "synchronizer_id", "reassignment_counter"))
+          .creates(extraColumns = Seq("created_at_offset", "synchronizer_id"))
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | createTx.offset.toLong | sync1.id | 0
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | createTx.offset.toLong | sync1.id
             }
           )
       Expect:
         Database
-          .archives(extraColumns = Seq("archived_at_offset", "synchronizer_id", "reassignment_counter"))
+          .archives(extraColumns = Seq("archived_at_offset", "synchronizer_id"))
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | archiveTx.offset.toLong | sync2.id | 1
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | archiveTx.offset.toLong | sync2.id
             }
           )
       Expect:
         Database
           .activeAtOffset(
             assignTx.offset.toLong,
-            extraColumns = Seq("activated_at_offset", "activation_type", "synchronizer_id", "reassignment_counter")
+            extraColumns = Seq("activated_at_offset", "activation_type", "synchronizer_id")
           )
           .returns(
             Table {
-              // deduplication by highest reassignment counter
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | assignTx.offset.toLong | "assign" | sync2.id | 1
+              // deduplication by highest activated_at_record_time
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | assignTx.offset.toLong | "assign" | sync2.id
             }
           )
       Expect:
@@ -574,20 +563,20 @@ object ReassignmentSpec extends SharedMultiSyncLedgerSpec:
         Database
           .activeAtOffset(
             unassignTx.offset.toLong,
-            extraColumns = Seq("activated_at_offset", "activation_type", "synchronizer_id", "reassignment_counter")
+            extraColumns = Seq("activated_at_offset", "activation_type", "synchronizer_id")
           )
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | assignTx.offset.toLong | "assign" | sync2.id | 1
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | assignTx.offset.toLong | "assign" | sync2.id
             }
           )
       Expect:
-        // lookup_contract returns the row with the highest reassignment_counter
+        // lookup_contract returns the row with the highest activated_at_record_time
         Database
-          .lookupContract(contractId.get, extraColumns = Seq("synchronizer_id", "reassignment_counter"))
+          .lookupContract(contractId.get, extraColumns = Seq("synchronizer_id"))
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | sync2.id | 1
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | sync2.id
             }
           )
       Expect:
@@ -653,23 +642,23 @@ object ReassignmentSpec extends SharedMultiSyncLedgerSpec:
 
       Expect:
         Database
-          .__contracts(extraColumns = Seq("synchronizer_id", "reassignment_counter"))
+          .__contracts(extraColumns = Seq("synchronizer_id"))
           .returns(
             Table {
-              anything | anything | contractId | "[1,3)"  | sync1.id | 0
-              anything | anything | contractId | "[2,5)"  | sync2.id | 1
-              anything | anything | contractId | "[4,7)"  | sync1.id | 2
-              anything | anything | contractId | "[6,9)"  | sync2.id | 3
-              anything | anything | contractId | "[8,10)" | sync1.id | 4
+              anything | anything | contractId | "[1,3)"  | sync1.id
+              anything | anything | contractId | "[2,5)"  | sync2.id
+              anything | anything | contractId | "[4,7)"  | sync1.id
+              anything | anything | contractId | "[6,9)"  | sync2.id
+              anything | anything | contractId | "[8,10)" | sync1.id
             }
           )
       Expect:
-        // lookup_contract returns the row with the highest reassignment_counter
+        // lookup_contract returns the row with the highest activated_at_record_time
         Database
-          .lookupContract(contractId.get, extraColumns = Seq("synchronizer_id", "reassignment_counter"))
+          .lookupContract(contractId.get, extraColumns = Seq("synchronizer_id"))
           .returns(
             Table {
-              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | sync1.id | 4
+              dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | sync1.id
             }
           )
       Expect:

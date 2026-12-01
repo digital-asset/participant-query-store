@@ -317,7 +317,7 @@ final case class DocumentPostgres(
       tx.paidTrafficCost,
       Some(tx.span)
     )
-    val insertEvents    = tx.events.flatMap(evt => insertEvent(txIx, evt))
+    val insertEvents    = tx.events.flatMap(evt => insertEvent(txIx, tx.recordTime, evt))
     val insertWatermark = Watermark(txIx, tx.offset, Seq(tx.seenAt))
     insertTx +: insertEvents :+ insertWatermark
 
@@ -332,9 +332,9 @@ final case class DocumentPostgres(
       val contracts = mkContracts(
         pk,
         txIx,
+        txRecordTime = None,
         acsContract.contract,
         acsContract.synchronizerId,
-        reassignmentCounter = 0,
         ActivationType.Create,
         metrics
       )
@@ -344,9 +344,9 @@ final case class DocumentPostgres(
       val contracts = mkContracts(
         pk,
         txIx,
+        txRecordTime = None,
         acsContract.contract,
         acsContract.synchronizerId,
-        acsContract.reassignmentCounter,
         ActivationType.Assign,
         metrics
       )
@@ -355,6 +355,7 @@ final case class DocumentPostgres(
 
   private def insertEvent(
       txIx: Long,
+      txRecordTime: Instant,
       event: canonical.Event
   ): Chunk[Model] = {
     val pk = placeholders.mk
@@ -366,9 +367,9 @@ final case class DocumentPostgres(
         val contracts = mkContracts(
           eventPk = pk,
           txIx,
+          Some(txRecordTime),
           c.contract,
           c.synchronizerId,
-          reassignmentCounter = 0,
           ActivationType.Create,
           metrics
         )
@@ -454,7 +455,7 @@ final case class DocumentPostgres(
         val metrics = MetricsContext(e.contract.templateId.qualifiedName, e.synchronizerId)
         val event   = Event(pk, txIx, e.eventId, EventType.Assign, e.witnesses, metrics)
         val contracts =
-          mkContracts(pk, txIx, e.contract, e.synchronizerId, e.reassignmentCounter, ActivationType.Assign, metrics)
+          mkContracts(pk, txIx, Some(txRecordTime), e.contract, e.synchronizerId, ActivationType.Assign, metrics)
         val reassignment = mkReassignment(
           eventPk = pk,
           txIx = txIx,
@@ -475,9 +476,9 @@ final case class DocumentPostgres(
   private def mkContracts(
       eventPk: IdPlaceholder,
       txIx: Long,
+      txRecordTime: Option[Instant],
       contract: canonical.Contract,
       synchronizerId: SynchronizerId,
-      reassignmentCounter: Long,
       activationType: ActivationType,
       metrics: MetricsContext
   ): Chunk[Contract] =
@@ -486,10 +487,10 @@ final case class DocumentPostgres(
         entityType = entityPkMap(entityId),
         activateEventPk = eventPk,
         activatedAtIx = txIx,
+        activatedAtRecordTime = txRecordTime,
         activationType = activationType,
         contractId = contract.contractId,
         synchronizerId = synchronizerId,
-        reassignmentCounter = reassignmentCounter,
         signatories = contract.signatories,
         observers = contract.observers,
         payload = codec.template(entityId).fromDynamicValue(value),

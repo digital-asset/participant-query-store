@@ -23,7 +23,6 @@ object ReassignmentSeedingSpec extends SharedMultiSyncLedgerSpec:
     "deactivation_type",
     "created_effective_at",
     "synchronizer_id",
-    "reassignment_counter",
     "activated_at_record_time",
     "deactivated_at_record_time"
   )
@@ -55,7 +54,7 @@ object ReassignmentSeedingSpec extends SharedMultiSyncLedgerSpec:
             Table {
               dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | "0" | "assign" | null | null | not(
                 isNull
-              ) | sync2.id | 1 | null | null
+              ) | sync2.id | null | null
             }
           )
       Expect:
@@ -113,7 +112,7 @@ object ReassignmentSeedingSpec extends SharedMultiSyncLedgerSpec:
             Table {
               dar.get.packageId | s"${pingPong.name}:PingPong:Ping" | "template" | contractId | "0" | "assign" | "1" | "archive" | not(
                 isNull
-              ) | sync2.id | 1 | null | not(isNull)
+              ) | sync2.id | null | not(isNull)
             }
           )
       Expect:
