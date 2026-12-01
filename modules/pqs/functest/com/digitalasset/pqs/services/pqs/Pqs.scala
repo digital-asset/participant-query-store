@@ -23,7 +23,7 @@ trait Pipeline
 object Pipeline:
   val healthPort = 8081
   val allContractsWithoutAdminWorkflows =
-    "(* & !(AdminWorkflows:* | AdminWorkflowsWithVacuuming:* | canton-builtin-admin-workflow-ping:*))"
+    "(* & !(AdminWorkflows:* | AdminWorkflowsWithVacuuming:* | canton-builtin-admin-workflow-ping:* | canton-builtin-admin-workflow-acs-replication-alpha:*))"
 
 /** Result of execution of a command line interface based command */
 case class CliRun(exitCode: ExitCode, io: ZStream[Any, Throwable, StdIO], duration: Duration)
