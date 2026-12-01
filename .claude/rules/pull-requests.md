@@ -3,6 +3,9 @@
 - Every user-visible change gets an `UNRELEASED.md` entry in the matching section, grouped under the
   feature's heading when there is one. Operational changes count too, such as a new `ANALYZE` during
   ingestion. Test- or CI-only PRs take the `no-release-note` label instead of an entry.
+- `UNRELEASED.md` is read against the latest release tag; check with
+  `git merge-base --is-ancestor <commit> <tag>`. A fix to behaviour no release had gets no entry, and
+  removing an entry for a change that already shipped is correct.
 - PR CI runs the functests on one combination (Postgres 17, Canton protocol 36, LF 2.4, Java 17). The
   compatibility matrix (`modules/compatibility/parameters.csv`) adds Postgres 14, 15, 16 and 18,
   Canton 3.5 and 3.6 (protocols 34 and 35), LF 2.1 to 2.3 and Java 21, but runs only after merge unless

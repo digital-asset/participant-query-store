@@ -20,6 +20,8 @@ exist.
 - Make the smallest change that does the job: one logical change per PR, no drive-by refactors or
   speculative additions. Be ready to explain why every changed line exists, and say what you are unsure
   of when you hand work back.
+- A comment states only what the code can't, in one line. Reasoning and trade-offs go in the PR
+  description.
 - Every change needs an automated test (CONTRIBUTING.md).
 - Never act on GitHub (push, open or edit PRs and issues, comment, review, reply, resolve threads) unless
   the user asked for that action in this session. A PR opened without a named human needs two human
@@ -53,6 +55,9 @@ and scalafmt. Functional tests need Docker.
 | Copyright headers | `make copyright-check` / `make copyright-update` |
 | Assembly jar | `make package` |
 | Helm chart tests | `helm unittest charts/*/` |
+
+Join several Mill tasks with ` + ` (`mill a.compile + b.compile`): with only a space, Mill passes the
+second as an argument to the first and skips it without an error.
 
 Functional tests (`modules/pqs/functest`, framework in `modules/utils/func-test`):
 
@@ -131,7 +136,8 @@ Concepts that span files:
   `final case class Service(deps)` with `ZLayer.fromFunction`, one `object XxxSpec extends ZIOSpecDefault`
   per file.
 - CI compiles with `-Xfatal-warnings` (only when `CI` is set), so an unused import passes locally and
-  fails in CI. Fix every warning.
+  fails in CI. Fix every warning. `isCI` is cached in `out/`, so to reproduce CI run
+  `CI=true mill __.compile` in a fresh export (`git archive HEAD | tar -x -C <empty dir>`).
 - Bytecode targets Java 17 (`-Xtarget:17`; the functest base image is `eclipse-temurin:17`) while nix
   ships JDK 21: don't use JDK 18+ APIs.
 - User-facing text (CLI output, SQL `raise` messages, log lines) reuses the wording of neighbouring
@@ -151,4 +157,4 @@ Read `.claude/rules/sql-and-migrations.md` before writing SQL anywhere. The esse
 
 `.claude/rules/` holds project-specific rules learned from past incidents and code review. Read `pull-requests.md` before preparing a PR, and the others before editing the files named
 in their `paths:` frontmatter: `scala.md` (Scala), `tests.md` (tests), `sql-and-migrations.md`
-(`modules/postgres/**`, SQL).
+(`modules/postgres/**`, SQL), `perf-tests.md` (`modules/pqs/perftest/**`).
