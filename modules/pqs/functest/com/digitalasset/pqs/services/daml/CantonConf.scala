@@ -40,7 +40,6 @@ object CantonConf:
   * functest.
   */
 final case class CantonConf(version: String, protocolVersion: Int):
-  import CantonConf.*
   def cantonDockerImage: String = s"europe-docker.pkg.dev/da-images/public-all/docker/canton-base:$version"
   def oneParticipant(
       hostname: String,
@@ -58,6 +57,7 @@ final case class CantonConf(version: String, protocolVersion: Int):
             |  features {
             |    enable-preview-commands = yes
             |    enable-testing-commands = yes
+            |    $deprecatedFeatures
             |  }
             |  parameters {
             |    manual-start = no
@@ -205,6 +205,7 @@ final case class CantonConf(version: String, protocolVersion: Int):
             |  features {
             |    enable-preview-commands = yes
             |    enable-testing-commands = yes
+            |    $deprecatedFeatures
             |  }
             |  parameters {
             |    manual-start = no
@@ -305,6 +306,13 @@ final case class CantonConf(version: String, protocolVersion: Int):
         |  parameters.migrate-and-start = yes
         |}""".stripMargin
 
+  // The mock OAuth server issues scope-only JWTs but Canton 3.8 disables them by default.
+  // TODO #276: use audience-based tokens and drop this flag.
+  private def deprecatedFeatures: String =
+    val ver = Semver.parse(version)
+    if ver.getMajor > 3 || (ver.getMajor == 3 && ver.getMinor >= 8) then "deprecated.enable-scope-only-jwt = yes"
+    else ""
+
   /** Generate all the certificates needed to set up env, oauth instance and otel collector instance if configured.
     */
   private def commonSetup(
@@ -357,7 +365,7 @@ final case class CantonConf(version: String, protocolVersion: Int):
       name: String,
       protocolVersion: Int,
       adminApiPort: Int = 1012,
-      ledgerApiPort: Int = participantPort,
+      ledgerApiPort: Int = CantonConf.participantPort,
       storage: Storage = Storage.Memory,
       oauth: Option[Service[OAuth.Instance]] = None
   ): String =
@@ -387,7 +395,7 @@ final case class CantonConf(version: String, protocolVersion: Int):
         |        }
         |      }
         |    }
-        |    max-inbound-message-size = $maxRequestSize
+        |    max-inbound-message-size = ${CantonConf.maxRequestSize}
         |  }
         |  parameters {
         |    initial-protocol-version = $protocolVersion
