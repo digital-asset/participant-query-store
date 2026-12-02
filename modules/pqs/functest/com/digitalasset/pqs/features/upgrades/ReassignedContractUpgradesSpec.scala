@@ -160,5 +160,5 @@ object ReassignedContractUpgradesSpec extends SharedMultiSyncLedgerSpec:
               s"${pingV1.name}:Ping:Ping"               | "template"  | 1 | 0 | 2 | 2
             }
           )
-    }
+    } @@ DamlSdk.onlyCantonVersion(">=3.8.0") // Canton 3.7 does not upgrade packages upon reassignment
   )
