@@ -7,6 +7,8 @@ import com.digitalasset.canonical.{ContractId, Offset, SynchronizerId}
 import zio.Chunk
 import zio.test.*
 
+import java.time.Instant
+
 object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
   override def spec = suite("in-batch deactivation merge")(
     test("a deactivation whose activation is in the batch is written into the activation's row and not staged") {
@@ -119,6 +121,7 @@ object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
   private val cid    = ContractId("cid")
   private val other  = ContractId("other")
   private val metric = MetricsContext("M:T", sync1)
+  private val now    = Instant.now()
 
   private def activate(
       ix: Long,
@@ -131,7 +134,7 @@ object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
       entityType = tpe,
       activateEventPk = ids.mk,
       activatedAtIx = ix,
-      activatedAtRecordTime = None,
+      activatedAtRecordTime = now,
       activationType = tpeOf,
       contractId = contractId,
       synchronizerId = sync,

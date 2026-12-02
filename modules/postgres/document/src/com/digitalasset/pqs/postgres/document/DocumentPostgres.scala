@@ -332,7 +332,7 @@ final case class DocumentPostgres(
       val contracts = mkContracts(
         pk,
         txIx,
-        txRecordTime = None,
+        acsContract.recordTime,
         acsContract.contract,
         acsContract.synchronizerId,
         ActivationType.Create,
@@ -344,7 +344,7 @@ final case class DocumentPostgres(
       val contracts = mkContracts(
         pk,
         txIx,
-        txRecordTime = None,
+        acsContract.recordTime,
         acsContract.contract,
         acsContract.synchronizerId,
         ActivationType.Assign,
@@ -367,7 +367,7 @@ final case class DocumentPostgres(
         val contracts = mkContracts(
           eventPk = pk,
           txIx,
-          Some(txRecordTime),
+          txRecordTime,
           c.contract,
           c.synchronizerId,
           ActivationType.Create,
@@ -455,7 +455,7 @@ final case class DocumentPostgres(
         val metrics = MetricsContext(e.contract.templateId.qualifiedName, e.synchronizerId)
         val event   = Event(pk, txIx, e.eventId, EventType.Assign, e.witnesses, metrics)
         val contracts =
-          mkContracts(pk, txIx, Some(txRecordTime), e.contract, e.synchronizerId, ActivationType.Assign, metrics)
+          mkContracts(pk, txIx, txRecordTime, e.contract, e.synchronizerId, ActivationType.Assign, metrics)
         val reassignment = mkReassignment(
           eventPk = pk,
           txIx = txIx,
@@ -476,7 +476,7 @@ final case class DocumentPostgres(
   private def mkContracts(
       eventPk: IdPlaceholder,
       txIx: Long,
-      txRecordTime: Option[Instant],
+      recordTime: Instant,
       contract: canonical.Contract,
       synchronizerId: SynchronizerId,
       activationType: ActivationType,
@@ -487,7 +487,7 @@ final case class DocumentPostgres(
         entityType = entityPkMap(entityId),
         activateEventPk = eventPk,
         activatedAtIx = txIx,
-        activatedAtRecordTime = txRecordTime,
+        activatedAtRecordTime = recordTime,
         activationType = activationType,
         contractId = contract.contractId,
         synchronizerId = synchronizerId,
