@@ -13,7 +13,7 @@ defaults:
 
 jobs:
   set-branches:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     outputs:
       branches: ${{ steps.set.outputs.branches }}
     steps:
@@ -29,7 +29,7 @@ jobs:
 
   blackduck-scan:
     needs: set-branches
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     strategy:
       fail-fast: false
       matrix:

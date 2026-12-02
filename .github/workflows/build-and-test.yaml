@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/nix
@@ -60,7 +60,7 @@ jobs:
           retention-days: 7
 
   func-tests:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     needs: build
     steps:
       - uses: actions/checkout@v5
@@ -98,7 +98,7 @@ jobs:
 #          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   ship-docker-unstable:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     needs: build
     env:
       GAR_REPOSITORY: ${{ github.event_name == 'push' && 'da-images/public-unstable' || 'da-images/playground' }}
@@ -129,7 +129,7 @@ jobs:
         run: make docker/images/pqs/build-debug BAKE_ACTION='--push'
 
   ship-component-unstable:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     needs: build
     env:
       GAR_REPOSITORY: ${{ github.event_name == 'push' && 'da-images/public-unstable' || 'da-images/playground' }}
@@ -151,14 +151,14 @@ jobs:
 
 
   helm-unittest:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/nix
       - run: helm unittest charts/*/ -t JUnit
 
   ship-helm-unstable:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     needs: helm-unittest
     env:
       GAR_REPOSITORY: ${{ github.event_name == 'push' && 'da-images/public-unstable' || 'da-images/playground' }}
@@ -179,7 +179,7 @@ jobs:
           password: ${{ steps.gar-login.outputs.access_token }}
 
   validate-matrix-test:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/nix
@@ -199,7 +199,7 @@ jobs:
       - ship-helm-unstable
       - validate-matrix-test
     if: failure() && github.event_name == 'push'
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     steps:
       - uses: actions/checkout@v5
       - name: Send slack notification

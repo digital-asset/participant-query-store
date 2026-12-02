@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/nix
@@ -65,7 +65,7 @@ jobs:
           retention-days: 7
 
   ship-docker:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     needs: build
     steps:
       - uses: actions/checkout@v5
@@ -94,7 +94,7 @@ jobs:
         run: make docker/images/pqs/build-debug BAKE_ACTION='--push' GAR_REPOSITORY='da-images/public'
 
   ship-component:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     needs: build
     steps:
       - uses: actions/checkout@v5
@@ -113,7 +113,7 @@ jobs:
         run: make publish-component ASSISTANT_ARGS="oci://europe-docker.pkg.dev/da-images/public/components"
 
   ship-helm:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     needs: ship-docker
     steps:
       - uses: actions/checkout@v5
@@ -136,7 +136,7 @@ jobs:
       - ship-component
       - ship-helm
     if: failure()
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     steps:
       - uses: actions/checkout@v5
       - name: Send slack notification

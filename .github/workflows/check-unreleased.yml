@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   check-unreleased:
-    runs-on: digital-asset-participant-query-store
+    runs-on: 0.30usd-04cpu-015gb-beta
     permissions:
       contents: read
       # write so the script can post/update the sticky PR comment.
