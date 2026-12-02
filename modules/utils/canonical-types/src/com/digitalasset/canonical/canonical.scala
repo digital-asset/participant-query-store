@@ -60,6 +60,7 @@ case class Transaction[+E](
 
 case class AcsContract(
     eventId: EventId,
+    recordTime: Instant,
     synchronizerId: SynchronizerId,
     reassignmentCounter: Long,
     contract: Contract,

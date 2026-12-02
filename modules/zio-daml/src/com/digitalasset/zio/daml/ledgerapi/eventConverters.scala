@@ -15,6 +15,9 @@ import scalapb.TimestampConverters
 import zio.ZIO.{logDebug, logInfo}
 import zio.{Chunk, Task, ZIO}
 
+import java.time.Instant
+import scala.annotation.nowarn
+
 object eventConverters:
 
   def convertEvent(
@@ -114,7 +117,7 @@ object eventConverters:
       source = SynchronizerId(evt.source),
       target = SynchronizerId(evt.target),
       submitter = Option.when(evt.submitter.nonEmpty)(Party(evt.submitter)),
-      reassignmentCounter = evt.reassignmentCounter,
+      reassignmentCounter = evt.reassignmentCounter: @nowarn("cat=deprecation"),
       contractId = ContractId(evt.contractId),
       templateId = templateId,
       witnesses = evt.witnessParties.to(Chunk).map(Party),
@@ -136,7 +139,7 @@ object eventConverters:
         source = SynchronizerId(evt.source),
         target = SynchronizerId(evt.target),
         submitter = Option.when(evt.submitter.nonEmpty)(Party(evt.submitter)),
-        reassignmentCounter = evt.reassignmentCounter,
+        reassignmentCounter = evt.reassignmentCounter: @nowarn("cat=deprecation"),
         synchronizerId = synchronizerId,
         contract = contract,
         witnesses = created.witnessParties.to(Chunk).map(Party)
@@ -169,12 +172,14 @@ object eventConverters:
 
   def convertAcsContract(
       evt: com.daml.ledger.api.v2.event.CreatedEvent,
+      recordTime: Instant,
       synchronizerId: SynchronizerId,
       reassignmentCounter: Long
   )(using codecs: ProtobufCodecs)(using DamlSchema): Task[AcsContract] =
     toContract(evt).map(
       AcsContract(
         EventId(evt.offset, evt.nodeId),
+        recordTime,
         synchronizerId,
         reassignmentCounter,
         _,

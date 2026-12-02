@@ -11,9 +11,12 @@ import com.digitalasset.transcode.schema.Dictionary
 import com.digitalasset.zio.daml.*
 import com.digitalasset.zio.daml.ledgerapi.*
 import com.digitalasset.zio.daml.ledgerapi.eventConverters.*
+import scalapb.TimestampConverters
 import zio.ZIO.*
 import zio.stream.{Stream, ZStream}
 import zio.{IO, ZLayer}
+
+import scala.annotation.nowarn
 
 object StateService:
   val live: ZLayer[ZManagedChannel & ProtobufCodecs & DamlSchema, Throwable, StateService] =
@@ -43,10 +46,14 @@ case class StateService(
         .map(_.contractEntry.activeContract)
         .collectSome
         .mapZIO(contract =>
-          val evt    = contract.getCreatedEvent
-          val syncId = SynchronizerId(contract.synchronizerId)
+          val evt = contract.getCreatedEvent
           logDebug(s"Converting active contract") *>
-            convertAcsContract(evt, syncId, contract.reassignmentCounter)(using codecs)(using damlSchema)
+            convertAcsContract(
+              evt,
+              TimestampConverters.asJavaInstant(contract.getRecordTime),
+              SynchronizerId(contract.synchronizerId),
+              contract.reassignmentCounter: @nowarn("cat=deprecation")
+            )(using codecs)(using damlSchema)
               .tap { conv =>
                 logTrace(s"Ledger event: ${pprint(evt, height = Int.MaxValue)}") *>
                   logTrace(s"Canonical event: ${pprint(conv, height = Int.MaxValue)}")

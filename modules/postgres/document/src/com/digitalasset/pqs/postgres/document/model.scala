@@ -247,7 +247,7 @@ final class Contract(
     entityType: EntityTypePk,
     activateEventPk: IdPlaceholder,
     val activatedAtIx: Long,
-    activatedAtRecordTime: Option[Instant],
+    activatedAtRecordTime: Instant,
     activationType: ActivationType,
     contractId: ContractId,
     synchronizerId: SynchronizerId,
