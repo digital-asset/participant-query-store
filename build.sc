@@ -302,7 +302,7 @@ object `package` extends RootModule { root =>
           "PQS_POSTGRESVERSION"     -> "17",
           "PQS_DAMLSDKVERSION"      -> V.damlc,
           "PQS_CANTONVERSION"       -> V.canton,
-          "PQS_CANTONPROTOCOLVERSION" -> "36",
+          "PQS_CANTONPROTOCOLVERSION" -> "38",
           "PQS_DAMLLFTARGET"          -> "2.4"
         )
 
