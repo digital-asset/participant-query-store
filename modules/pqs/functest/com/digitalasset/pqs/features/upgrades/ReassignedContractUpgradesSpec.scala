@@ -58,7 +58,7 @@ object ReassignedContractUpgradesSpec extends SharedMultiSyncLedgerSpec:
                  |template Ping
                  |  with
                  |    owner: Party
-                 |    label: Text   
+                 |    label: Text
                  |  where
                  |    signatory owner
                  |
@@ -103,8 +103,8 @@ object ReassignedContractUpgradesSpec extends SharedMultiSyncLedgerSpec:
           .returns(
             Table {
               // Canton uses pingV1 to compute the interface view because TAPS require a package to be vetted on all synchronizers hosting the submitting party
-              pingV1Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "someLabelV1" | sync2.id
-              pingV1Dar.get.packageId | s"${pingV1.name}:Ping:Ping" | "template" | contractId | "someLabel" | sync2.id
+              pingV2Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "someLabelV1" | sync2.id
+              pingV2Dar.get.packageId | s"${pingV1.name}:Ping:Ping" | "template" | contractId | "someLabel" | sync2.id
             }
           )
 
@@ -122,8 +122,8 @@ object ReassignedContractUpgradesSpec extends SharedMultiSyncLedgerSpec:
           .returns(
             Table {
               // Canton uses pingV2 to compute the interface view since it is vetted by all synchronizers hosting Alice
-              pingV1Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "someLabelV2" | sync1.id
-              pingV1Dar.get.packageId | s"${pingV1.name}:Ping:Ping" | "template" | contractId | "someLabel" | sync1.id
+              pingV2Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "someLabelV2" | sync1.id
+              pingV2Dar.get.packageId | s"${pingV1.name}:Ping:Ping" | "template" | contractId | "someLabel" | sync1.id
             }
           )
       Expect:
@@ -135,8 +135,8 @@ object ReassignedContractUpgradesSpec extends SharedMultiSyncLedgerSpec:
           .returns(
             Table {
               pingV1Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "create" | null | sync1.id
-              pingV1Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "assign" | sync1.id | sync2.id
-              pingV1Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "assign" | sync2.id | sync1.id
+              pingV2Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "assign" | sync1.id | sync2.id
+              pingV2Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "assign" | sync2.id | sync1.id
             }
           )
       Expect:
@@ -148,7 +148,7 @@ object ReassignedContractUpgradesSpec extends SharedMultiSyncLedgerSpec:
           .returns(
             Table {
               pingV1Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "unassign" | sync1.id | sync2.id
-              pingV1Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "unassign" | sync2.id | sync1.id
+              pingV2Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "unassign" | sync2.id | sync1.id
             }
           )
       Expect:
@@ -160,5 +160,5 @@ object ReassignedContractUpgradesSpec extends SharedMultiSyncLedgerSpec:
               s"${pingV1.name}:Ping:Ping"               | "template"  | 1 | 0 | 2 | 2
             }
           )
-    }
+    } @@ DamlSdk.onlyCantonVersion(">=3.8.0") // Canton 3.7 does not upgrade packages upon reassignment
   )
