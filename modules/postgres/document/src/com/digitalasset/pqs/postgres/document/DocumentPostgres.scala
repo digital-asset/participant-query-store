@@ -10,12 +10,14 @@ import com.digitalasset.pqs.o11y.metrics.latency
 import com.digitalasset.pqs.o11y.traces
 import com.digitalasset.pqs.o11y.traces.given
 import com.digitalasset.pqs.postgres.backend.*
+import com.digitalasset.pqs.utils.safeequals.===
 import com.digitalasset.transcode.Codec
 import com.digitalasset.transcode.schema.*
 import com.digitalasset.zio.daml.{DamlSchema, JsonCodecs}
 import io.github.classgraph.ClassGraph
 import org.flywaydb.core.Flyway
 import org.flywaydb.core.api.ResourceProvider
+import org.flywaydb.core.api.callback.{BaseCallback, Context as FlywayContext, Event as FlywayEvent}
 import org.flywaydb.core.api.resource.LoadableResource
 import org.flywaydb.core.internal.jdbc.DriverDataSource
 import ujson.Value
@@ -28,6 +30,7 @@ import zio.metrics.MetricKeyType.Histogram.Boundaries
 import zio.stream.{ZChannel, ZPipeline, ZSink}
 
 import java.io.{Reader, StringReader}
+import java.sql.{Connection, ResultSet}
 import java.time.Instant
 import java.util
 import scala.collection.mutable
@@ -679,8 +682,10 @@ object DocumentPostgres:
     }
   }
 
+  val MaintenanceLockKey = 5263699
+
   private def migrateSchema(pgCfg: PostgresConfig, instanceId: InstanceId, doBaseline: Boolean): Unit =
-    Flyway
+    val configuration = Flyway
       .configure()
       .dataSource(
         DriverDataSource(
@@ -721,6 +726,36 @@ object DocumentPostgres:
             .get
             .asJava
       })
-      .load()
-      .migrate()
+    val upgrade = configuration.load().info().pending().exists(_.isVersioned)
+    (if upgrade then configuration.callbacks(MaintenanceLock) else configuration).load().migrate()
+
+  private object MaintenanceLock extends BaseCallback:
+    override def supports(event: FlywayEvent, context: FlywayContext): Boolean =
+      event === FlywayEvent.BEFORE_EACH_MIGRATE
+    def handle(event: FlywayEvent, context: FlywayContext): Unit = lockMaintenance(context.getConnection)
+
+  private def lockMaintenance(connection: Connection): Unit =
+    val key = s"$MaintenanceLockKey, hashtext(current_schema())"
+    if !selectOne(connection, s"select pg_try_advisory_lock($key)")(_.getBoolean(1)) then
+      throw SchemaMigrationNotStartedException(
+        selectOne(
+          connection,
+          s"""select coalesce(string_agg(pid::text, ', '), 'unknown') from pg_locks
+              where locktype = 'advisory' and classid = $MaintenanceLockKey and objid = hashtext(current_schema())::oid
+                and database = (select oid from pg_database where datname = current_database())"""
+        )(_.getString(1))
+      )
+
+  private def selectOne[A](connection: Connection, query: String)(read: ResultSet => A): A =
+    Using.resource(connection.createStatement()) { statement =>
+      Using.resource(statement.executeQuery(query)) { result =>
+        result.next()
+        read(result)
+      }
+    }
 end DocumentPostgres
+
+final class SchemaMigrationNotStartedException(pids: String)
+    extends Exception(
+      s"Schema migration not started because a prune, reset or another schema migration is in progress (pid $pids)"
+    )
