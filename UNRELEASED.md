@@ -15,6 +15,8 @@ This release includes the following SQL migrations:
 
 ### Bug fixes
 
+- Re-applying views and triggers during a schema upgrade no longer waits for a running prune, so it doesn't block reads of the SQL API (#181).
+
 ### Minor improvements
 
 ### Helm Chart

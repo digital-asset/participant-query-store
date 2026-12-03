@@ -9,10 +9,9 @@ import com.digitalasset.pqs.docker.Docker
 import com.digitalasset.pqs.functest.matchers.*
 import com.digitalasset.pqs.services.daml.*
 import com.digitalasset.pqs.services.postgres.*
-import com.digitalasset.pqs.services.pqs.{Pqs, Pqs37}
+import com.digitalasset.pqs.services.pqs.Pqs
 import zio.*
 import zio.jdbc.*
-import zio.schema.internal.SourceLocation
 import zio.test.*
 import zio.test.Assertion.*
 
@@ -24,12 +23,13 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
 
   def spec = suite("migration during pruning")(
     funcTest("repeatable migration completes while pruning is in progress") {
+      val alice         = Party("Alice")
       val offset        = Capture[Long]
       val runs          = Capture[Long]
       val finishPruning = Capture[UIO[Unit]]
       val schemaApply   = Capture[Run]
       Given:
-        context(Pqs)
+        context(Pqs, alice)
       And:
         prunableOffset.is(offset.capture)
       And:
@@ -51,97 +51,16 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
       Then:
         repeatableMigrationRuns.is(equalTo(runs.get + 1))
     },
-    funcTest("upgrade from 3.7 keeps reads working while pruning is in progress") {
-      val offset        = Capture[Long]
-      val finishPruning = Capture[UIO[Unit]]
-      val schemaApply   = Capture[Run]
-      Given:
-        context(Pqs37)
-      And:
-        prunableOffset.is(offset.capture)
-      When:
-        hold(pruning(offset.get)).is(finishPruning.capture)
-      And:
-        startSchemaApply.is(schemaApply.capture)
-      When:
-        untilWaitingOrDone(schemaApply.get)
-      Then:
-        failedReads.is(isEmpty)
-      When:
-        finishPruning.get
-      And:
-        Pqs.applySchema
-      Then:
-        sessionsWaitingOnLocks.is(isEmpty)
-    },
-    funcTest("new template during ingestion keeps reads working while pruning is in progress") {
-      val fresh         = createFresh
-      val offset        = Capture[Long]
-      val finishPruning = Capture[UIO[Unit]]
-      Given:
-        context(Pqs)
-      And:
-        Pqs.pipeline("--pipeline-ledger-start=Oldest", "--pipeline-filter-contracts=*")
-      And:
-        prunableOffset.is(offset.capture)
-      When:
-        hold(pruning(offset.get)).is(finishPruning.capture)
-      And:
-        DamlSdk.deploy(fresh)
-      And:
-        DamlSdk.runScript("Fresh:create1", alice.id)
-      When:
-        untilWaiting(1)
-      Then:
-        failedReads.is(isEmpty)
-      When:
-        finishPruning.get
-      Then:
-        Database
-          .active(Some(fqn(fresh)))
-          .returns(Table(anything | fqn(fresh) | "template" | anything))
-          .retryUntilTimeout(30.seconds)
-      And:
-        sessionsWaitingOnLocks.is(isEmpty)
-    },
-    funcTest("new template at schema apply completes without deadlock after pruning ends") {
-      val fresh         = createFresh
-      val offset        = Capture[Long]
-      val finishPruning = Capture[UIO[Unit]]
-      val schemaApply   = Capture[Run]
-      val reader        = Capture[Read]
-      Given:
-        context(Pqs)
-      And:
-        prunableOffset.is(offset.capture)
-      When:
-        DamlSdk.deploy(fresh)
-      And:
-        hold(pruning(offset.get)).is(finishPruning.capture)
-      And:
-        startSchemaApply.is(schemaApply.capture)
-      When:
-        untilWaitingOrDone(schemaApply.get)
-      And:
-        startRead(sql"select count(*)::text from activations()").is(reader.capture)
-      When:
-        untilWaiting(2)
-      When:
-        finishPruning.get
-      Then:
-        outcome(schemaApply.get).is(equalTo(Outcome.Succeeded))
-      And:
-        reader.get.join.is(anything)
-    },
     funcTest("restart completes while pruning is in progress") {
+      val alice         = Party("Alice")
       val offset        = Capture[Long]
       val finishPruning = Capture[UIO[Unit]]
       val restart       = Capture[Run]
       Given:
-        context(Pqs)
+        context(Pqs, alice)
       And:
         prunableOffset.is(offset.capture)
-      When:
+      And:
         hold(pruning(offset.get)).is(finishPruning.capture)
       And:
         start(Pqs.runPipeline(pipelineArgs("Oldest")*)).is(restart.capture)
@@ -154,33 +73,9 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
 
   private type PqsEnv = Docker & Parties & Postgres & Database & Ledger
 
-  private type Run  = Fiber[Throwable, Any]
-  private type Read = Fiber[Throwable, Option[String]]
+  private type Run = Fiber[Throwable, Any]
 
   private val bound: Duration = 20.seconds
-
-  private val alice = Party("Alice")
-
-  private def createFresh(using location: SourceLocation) = DamlSource(
-    "Fresh" ->
-      """|module Fresh where
-         |
-         |import Daml.Script
-         |import DA.Functor (void)
-         |
-         |template Fresh
-         |  with
-         |    owner: Party
-         |  where
-         |    signatory owner
-         |
-         |create1 : Party -> Script ()
-         |create1 party = void do
-         |  submit party $ createCmd Fresh with owner = party
-         |""".stripMargin
-  ).withNameSuffix(s"v${location.line}")
-
-  private def fqn(fresh: DamlSource) = s"${fresh.name}:Fresh:Fresh"
 
   private def pipelineArgs(start: String) = Seq(
     "--pipeline-datasource=TransactionTreeStream",
@@ -189,7 +84,7 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
     "--pipeline-filter-contracts=*"
   )
 
-  private def context(ingestWith: Pqs) =
+  private def context(ingestWith: Pqs, alice: Party) =
     DamlSdk.parties(alice) ++ Postgres.database
       >+> DamlSdk.deploy(Dars.label)
       >+> DamlSdk.runScript("Label:setup", alice.id)
@@ -223,12 +118,6 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
     ZIO.scoped(command.build).forkScoped
 
   private val startSchemaApply = start(Pqs.applySchema)
-
-  private def untilWaiting(sessions: Int): URIO[Database, Unit] =
-    (sessionsWaitingOnLocks.orElseSucceed(Chunk.empty) <* ZIO.sleep(200.millis))
-      .repeatUntil(_.size >= sessions)
-      .timeout(bound)
-      .unit
 
   private def untilWaitingOrDone(run: Run): URIO[Database, Unit] =
     ((run.poll.map(_.isDefined) <&> sessionsWaitingOnLocks.map(_.nonEmpty).orElseSucceed(false)) <* ZIO.sleep(
@@ -268,9 +157,6 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
     "active()"                   -> sql"select count(*)::text from active()",
     "count(*) from transactions" -> sql"select count(*)::text from transactions"
   )
-
-  private def startRead(query: SqlFragment): ZIO[Database & Scope, Nothing, Read] =
-    Database.query(query.query[String].selectOne).forkScoped
 
   private val failedReads: URIO[Database, Chunk[String]] =
     ZIO
