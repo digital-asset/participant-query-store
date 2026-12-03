@@ -23,7 +23,7 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
   override protected def instructionTimeout = 60.seconds
 
   def spec = suite("migration during pruning")(
-    funcTest("repeatable migration completes while pruning is in progress") {
+    funcTest("repeatable migration fails fast while pruning is in progress") {
       val alice         = Party("Alice")
       val offset        = Capture[Long]
       val runs          = Capture[Long]
@@ -41,14 +41,14 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
         hold(pruning(offset.get)).is(finishPruning.capture)
       And:
         startSchemaApply.is(schemaApply.capture)
-      When:
-        untilWaitingOrDone(schemaApply.get)
       Then:
-        failedReads.is(isEmpty)
+        outcome(schemaApply.get).is(failedWith("Schema migration not started"))
       And:
-        outcome(schemaApply.get).is(equalTo(Outcome.Succeeded))
+        failedReads.is(isEmpty)
       When:
         finishPruning.get
+      And:
+        Pqs.applySchema
       Then:
         repeatableMigrationRuns.is(equalTo(runs.get + 1))
     },
@@ -165,15 +165,6 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
     ZIO.scoped(command.build).forkScoped
 
   private val startSchemaApply = start(Pqs.applySchema)
-
-  private def untilWaitingOrDone(run: Run): URIO[Database, Unit] =
-    ((run.poll.map(_.isDefined) <&> sessionsWaitingOnLocks.map(_.nonEmpty).orElseSucceed(false)) <* ZIO.sleep(
-      200.millis
-    ))
-      .map(_ || _)
-      .repeatUntil(identity)
-      .timeout(bound)
-      .unit
 
   private enum Outcome:
     case Succeeded
