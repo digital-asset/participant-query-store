@@ -37,7 +37,7 @@ This release includes the following SQL migrations:
 
 #### Introduction
 
-A Canton participant can be connected to more than one synchronizer, and a contract can move between them through a reassignment. This release introduces multi-synchronizer support, enabling PQS to ingest contract reassignments and track `synchronizer_id` and `record_time` across transactions, contracts, and exercises. Operators of multi-synchronizer participants can adopt this release with instantaneous schema migrations.
+A Canton participant can be connected to more than one synchronizer, and a contract can be reassigned between them. This release introduces multi-synchronizer support, enabling PQS to ingest contract reassignments and track `synchronizer_id` and `record_time` across transactions, contracts, and exercises. Operators of multi-synchronizer participants can adopt this release with instantaneous schema migrations.
 
 Contract lifecycles are now modeled around activations (`create` or `assign`) and deactivations (`archive` or `unassign`). SQL API consumers should update their queries to replace the `creates()` and `archives()` functions with `activations()` and `deactivations()`, and the `created_*` and `archived_*` columns with `activated_*` and `deactivated_*`.
 
