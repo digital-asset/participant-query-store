@@ -682,6 +682,7 @@ object DocumentPostgres:
     }
   }
 
+  // Must match __lock_maintenance in R__functions.sql
   val MaintenanceLockKey = 5263699
 
   private def migrateSchema(pgCfg: PostgresConfig, instanceId: InstanceId, doBaseline: Boolean): Unit =
@@ -735,13 +736,13 @@ object DocumentPostgres:
     def handle(event: FlywayEvent, context: FlywayContext): Unit = lockMaintenance(context.getConnection)
 
   private def lockMaintenance(connection: Connection): Unit =
-    val key = s"$MaintenanceLockKey, hashtext(current_schema())"
+    val key = s"$MaintenanceLockKey, (select oid::int from pg_namespace where nspname = current_schema())"
     if !selectOne(connection, s"select pg_try_advisory_lock($key)")(_.getBoolean(1)) then
       throw SchemaMigrationNotStartedException(
         selectOne(
           connection,
           s"""select coalesce(string_agg(pid::text, ', '), 'unknown') from pg_locks
-              where locktype = 'advisory' and classid = $MaintenanceLockKey and objid = hashtext(current_schema())::oid
+              where locktype = 'advisory' and classid = $MaintenanceLockKey and objid = (select oid from pg_namespace where nspname = current_schema())
                 and database = (select oid from pg_database where datname = current_database())"""
         )(_.getString(1))
       )

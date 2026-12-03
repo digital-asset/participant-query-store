@@ -84,7 +84,6 @@ deactivated_at_record_time timestamp with time zone;
 - *BREAKING*: `prune_archived_to_offset` and `prune_archived_to_offset_dry_run` return an additional `deleted_reassignments integer` column. The `prune` command prints it as `Deleted reassignments`.
 - Pruning takes reassignments into account - SQL functions now also delete related `__reassignments` entries.
 - `redact_contract` redacts a contract once all its rows are deactivated (archived or unassigned), so reassigned and unassigned contracts can be redacted; rows inserted after a redaction (a late assign or create, or rows replayed by `reset_to_offset`) keep their payload — call `redact_contract` again once they are deactivated, and it fails with "already redacted" only when every row is redacted.
-- `prune_archived_to_offset`, `prune_archived_to_offset_dry_run`, `prune_to_offset` and `reset_to_offset`, and so the `prune` command and the Helm chart's prune CronJob, fail with SQLSTATE 55P03 ("Cannot run … because a schema migration is in progress") while a schema upgrade with versioned migrations is running. Retry them once it has finished (#181).
 - Resetting to an offset takes reassignments into account: `reset_to_offset` and `__cleanup_transactions_after_watermark` delete the contracts assigned after the offset and the `__reassignments` entries recorded after it, and revives the contracts unassigned after it.
 
 
@@ -106,12 +105,11 @@ deactivated_at_record_time timestamp with time zone;
 
 - Fixed silent handling of PostgreSQL commit failures that could leave gaps in `__transactions`. Commit errors now invalidate the connection and fail the pipeline so ingestion is retried.
 - `effective_at` is stored with the microsecond precision the ledger provides. It used to be truncated to milliseconds; rows written before this release keep the truncated value.
-- Re-applying views and triggers during a schema upgrade no longer waits for a running prune, so it doesn't block reads of the SQL API (#181).
-- A schema upgrade with versioned migrations doesn't start while `prune_archived_to_offset`, its dry run, `prune_to_offset` or `reset_to_offset` is running in the same schema, so it no longer blocks reads of the SQL API behind them. It fails instead, naming the sessions. The pipeline retries it under its `retry` settings, and gives up once a bounded `retry.counter` runs out; `datastore postgres-document schema apply` exits with the error, so deployment scripts must retry it. A second migration of the same schema running at the same time now fails the same way instead of waiting for the first. The functions of earlier releases don't take part: during the upgrade to this release, make sure no prune or reset runs, e.g. suspend the prune CronJob. One already running blocks the upgrade, and one started during it can block a later migration file (#181).
 
 ### Minor improvements
 
 - At startup, the PQS pipeline runs `ANALYZE` on `__contracts` and `__tmp_deactivated_contracts` to populate planner statistics and speed up ingestion.
+- A schema upgrade no longer blocks reads of the SQL API behind a running prune or reset, and re-applying views and triggers no longer waits for a running prune (#181). `prune_archived_to_offset` (and so the `prune` command), its dry run, `prune_to_offset` and `reset_to_offset` fail with SQLSTATE 55P03 ("Cannot run … because a prune, reset or schema migration is in progress") while another of them or a schema upgrade with versioned migrations runs in the same schema; a prune used to wait for a running prune or reset, and a dry run used to run alongside any of them. Such an upgrade fails while one of them or another upgrade of the same schema runs, naming the sessions: the pipeline retries it under its `retry` settings, and `datastore postgres-document schema apply` exits with the error, so deployment scripts must retry it. If `reset_to_offset` is running, the upgrade waits for it instead. The functions of earlier releases don't take part: during the upgrade to this release, make sure no prune or reset runs, e.g. suspend the prune CronJob.
 
 ### Helm Chart
 

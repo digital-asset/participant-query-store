@@ -60,21 +60,23 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
       And:
         prunableOffset.is(offset.capture)
       When:
-        hold(sql"select pg_advisory_xact_lock($MaintenanceLockKey, hashtext(current_schema()))")
+        hold(
+          sql"select pg_advisory_xact_lock($MaintenanceLockKey, (select oid::int from pg_namespace where nspname = current_schema()))"
+        )
       Then:
-        exit(pruning(offset.get)).is(failsWith(migrationInProgress("prune_archived_to_offset")))
+        exit(pruning(offset.get)).is(failsWith(maintenanceInProgress("prune_archived_to_offset")))
       And:
         exit(sql"select * from prune_archived_to_offset_dry_run(${offset.get})")
-          .is(failsWith(migrationInProgress("prune_archived_to_offset_dry_run")))
+          .is(failsWith(maintenanceInProgress("prune_archived_to_offset_dry_run")))
       And:
-        exit(sql"select * from prune_to_offset(${offset.get})").is(failsWith(migrationInProgress("prune_to_offset")))
+        exit(sql"select * from prune_to_offset(${offset.get})").is(failsWith(maintenanceInProgress("prune_to_offset")))
       And:
-        exit(sql"select * from reset_to_offset(${offset.get})").is(failsWith(migrationInProgress("reset_to_offset")))
+        exit(sql"select * from reset_to_offset(${offset.get})").is(failsWith(maintenanceInProgress("reset_to_offset")))
       When:
         Database.call(sql"create schema elsewhere")
       Then:
         exit(pruning(offset.get), searchPath = "elsewhere, public")
-          .is(failsWith(migrationInProgress("prune_archived_to_offset")))
+          .is(failsWith(maintenanceInProgress("prune_archived_to_offset")))
     },
     funcTest("schema apply fails fast while a prune holds the maintenance lock") {
       val alice         = Party("Alice")
@@ -83,7 +85,9 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
       Given:
         context(Pqs37, alice)
       And:
-        hold(sql"select pg_advisory_xact_lock_shared($MaintenanceLockKey, hashtext(current_schema()))")
+        hold(
+          sql"select pg_advisory_xact_lock($MaintenanceLockKey, (select oid::int from pg_namespace where nspname = current_schema()))"
+        )
           .is(finishPruning.capture)
       And:
         startSchemaApply.is(schemaApply.capture)
@@ -199,8 +203,8 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
 
   private def failsWith(message: String) = fails(hasMessage(startsWithString(message)))
 
-  private def migrationInProgress(function: String) =
-    s"ERROR: Cannot run $function because a schema migration is in progress"
+  private def maintenanceInProgress(function: String) =
+    s"ERROR: Cannot run $function because a prune, reset or schema migration is in progress"
 
   private val sessionsWaitingOnLocks = Database.getAll[String](
     sql"""select concat_ws(' | ', a.application_name, left(regexp_replace(a.query, '--[^\n]*\n\s*', '', 'g'), 80),

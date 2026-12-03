@@ -696,12 +696,12 @@ CREATE PROCEDURE public.__lock_maintenance(IN caller text)
     LANGUAGE plpgsql
     AS $$
 begin
-    if not pg_try_advisory_xact_lock_shared(
+    -- 5263699 must match DocumentPostgres.MaintenanceLockKey
+    if not pg_try_advisory_xact_lock(
             5263699,
-            hashtext((select n.nspname
-                      from pg_class c join pg_namespace n on n.oid = c.relnamespace
-                      where c.oid = '__watermark'::regclass))) then
-        raise exception 'Cannot run % because a schema migration is in progress', caller
+            -- the schema this call's tables resolve to; current_schema() can differ, e.g. with search_path = 'other, public'
+            (select relnamespace::int from pg_class where oid = '__watermark'::regclass)) then
+        raise exception 'Cannot run % because a prune, reset or schema migration is in progress', caller
             using errcode = 'lock_not_available';
     end if;
 end;
@@ -1422,9 +1422,6 @@ declare
 begin
     call __lock_maintenance('prune_archived_to_offset');
 
-    -- Lock __pruning_metadata to prevent concurrent pruning or resetting.
-    lock table __pruning_metadata in share update exclusive mode;
-
     -- Log the offset
     raise log 'Pruning up to and including offset: %', max_pruned_offset;
 
@@ -1616,9 +1613,6 @@ declare
 begin
     call __lock_maintenance('prune_to_offset');
 
-    -- Lock __pruning_metadata to prevent concurrent pruning or resetting.
-    lock table __pruning_metadata in share update exclusive mode;
-
     raise warning 'Function prune_to_offset(%) is DEPRECATED.', min_offset
     using detail = 'This implementation is not thread-safe and contains performance bottlenecks.',
         hint = 'Use prune_archived_to_offset(offset) instead for better safety and speed.';
@@ -1739,8 +1733,6 @@ begin
     -- try locking __watermark table or fail fast
     -- it is unsafe to run reset_to_offset while __watermark is being updated by another process
     lock table __watermark in exclusive mode nowait;
-    -- also lock __pruning_metadata to prevent concurrent prune or reset from writing stale state
-    lock table __pruning_metadata in share update exclusive mode nowait;
 
     -- log the offset
     raise notice 'Reset to offset: %', max_offset;
