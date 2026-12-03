@@ -686,7 +686,7 @@ object DocumentPostgres:
   val MaintenanceLockKey = 5263699
 
   private def migrateSchema(pgCfg: PostgresConfig, instanceId: InstanceId, doBaseline: Boolean): Unit =
-    val configuration = Flyway
+    Flyway
       .configure()
       .dataSource(
         DriverDataSource(
@@ -727,8 +727,9 @@ object DocumentPostgres:
             .get
             .asJava
       })
-    val upgrade = configuration.load().info().pending().exists(_.isVersioned)
-    (if upgrade then configuration.callbacks(MaintenanceLock) else configuration).load().migrate()
+      .callbacks(MaintenanceLock)
+      .load()
+      .migrate()
 
   private object MaintenanceLock extends BaseCallback:
     override def supports(event: FlywayEvent, context: FlywayContext): Boolean =
