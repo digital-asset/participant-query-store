@@ -105,6 +105,7 @@ deactivated_at_record_time timestamp with time zone;
 
 - Fixed silent handling of PostgreSQL commit failures that could leave gaps in `__transactions`. Commit errors now invalidate the connection and fail the pipeline so ingestion is retried.
 - `effective_at` is stored with the microsecond precision the ledger provides. It used to be truncated to milliseconds; rows written before this release keep the truncated value.
+- Re-applying views and triggers during a schema upgrade no longer waits for a running prune, so it doesn't block reads of the SQL API (#181).
 
 ### Minor improvements
 
