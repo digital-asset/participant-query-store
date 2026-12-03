@@ -4,7 +4,11 @@ PQS PQS_VERSION has been released on RELEASE_DATE
 
 ## Summary
 
-_Write summary of release_
+- **Multi-synchronizer support**: PQS now ingests reassignments, and tracks `synchronizer_id` and `record_time`. The SQL API gains the `activations`, `deactivations` and `contracts` functions along with new columns.
+- **Security**: Upgrades JDK (`21.0.13.1_2`) in Docker container, incorporating several key security patches.
+- **Reliability**: Fixes silent PostgreSQL commit failures that could leave gaps in `__transactions`, and preserves microsecond precision for `effective_at`.
+
+The ten SQL migrations (`V044` to `V053`) are instantaneous, except `V049`, which takes under a minute.
 
 ## SQL Migration
 
@@ -30,6 +34,12 @@ This release includes the following SQL migrations:
 ## What's New
 
 ### Multi-sync support
+
+#### Introduction
+
+A Canton participant can be connected to more than one synchronizer, and a contract can move between them through a reassignment. This release introduces multi-synchronizer support, enabling PQS to ingest contract reassignments and track `synchronizer_id` and `record_time` across transactions, contracts, and exercises. Operators of multi-synchronizer participants can adopt this release with instantaneous schema migrations.
+
+Contract lifecycles are now modeled around activations (`create` or `assign`) and deactivations (`archive` or `unassign`). SQL API consumers should update their queries to replace the `creates()` and `archives()` functions with `activations()` and `deactivations()`, and the `created_*` and `archived_*` columns with `activated_*` and `deactivated_*`.
 
 #### Ingestion of reassignment events and reassigned contracts
 
