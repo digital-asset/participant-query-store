@@ -688,6 +688,26 @@ $$;
 
 
 --
+-- Name: __lock_maintenance(text); Type: PROCEDURE; Schema: public; Owner: -
+--
+
+CREATE PROCEDURE public.__lock_maintenance(IN caller text)
+    LANGUAGE plpgsql
+    AS $$
+begin
+    if not pg_try_advisory_xact_lock_shared(
+            5263699,
+            hashtext((select n.nspname
+                      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                      where c.oid = '__watermark'::regclass))) then
+        raise exception 'Cannot run % because a schema migration is in progress', caller
+            using errcode = 'lock_not_available';
+    end if;
+end;
+$$;
+
+
+--
 -- Name: __make_aliases(text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1389,6 +1409,8 @@ declare
     cutoff_ix checkpoint.ix%type;
     new_oldest bigint;
 begin
+    call __lock_maintenance('prune_archived_to_offset');
+
     -- Lock __pruning_metadata to prevent concurrent pruning or resetting.
     lock table __pruning_metadata in share update exclusive mode;
 
@@ -1487,6 +1509,8 @@ declare
     cutoff_ix checkpoint.ix%type;
     new_oldest bigint;
 begin
+    call __lock_maintenance('prune_archived_to_offset_dry_run');
+
     -- Log the offset
     raise notice 'DRY-RUN: pruning to offset: %', max_pruned_offset;
 
@@ -1579,6 +1603,8 @@ declare
     squash_inclusive bigint;
     new_oldest       bigint;
 begin
+    call __lock_maintenance('prune_to_offset');
+
     -- Lock __pruning_metadata to prevent concurrent pruning or resetting.
     lock table __pruning_metadata in share update exclusive mode;
 
@@ -1697,6 +1723,8 @@ declare
     cutoff_ix  checkpoint.ix%type;
     new_latest bigint;
 begin
+    call __lock_maintenance('reset_to_offset');
+
     -- try locking __watermark table or fail fast
     -- it is unsafe to run reset_to_offset while __watermark is being updated by another process
     lock table __watermark in exclusive mode nowait;

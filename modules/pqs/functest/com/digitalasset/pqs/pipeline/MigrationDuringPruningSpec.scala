@@ -7,9 +7,10 @@ import com.digitalasset.pqs.Dars
 import com.digitalasset.pqs.SharedLedgerAndPostgresTest
 import com.digitalasset.pqs.docker.Docker
 import com.digitalasset.pqs.functest.matchers.*
+import com.digitalasset.pqs.postgres.document.DocumentPostgres.MaintenanceLockKey
 import com.digitalasset.pqs.services.daml.*
 import com.digitalasset.pqs.services.postgres.*
-import com.digitalasset.pqs.services.pqs.Pqs
+import com.digitalasset.pqs.services.pqs.{Pqs, Pqs37}
 import zio.*
 import zio.jdbc.*
 import zio.test.*
@@ -50,6 +51,48 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
         finishPruning.get
       Then:
         repeatableMigrationRuns.is(equalTo(runs.get + 1))
+    },
+    funcTest("prune fails fast while a schema migration holds the maintenance lock") {
+      val alice  = Party("Alice")
+      val offset = Capture[Long]
+      Given:
+        context(Pqs, alice)
+      And:
+        prunableOffset.is(offset.capture)
+      When:
+        hold(sql"select pg_advisory_xact_lock($MaintenanceLockKey, hashtext(current_schema()))")
+      Then:
+        exit(pruning(offset.get)).is(failsWith(migrationInProgress("prune_archived_to_offset")))
+      And:
+        exit(sql"select * from prune_archived_to_offset_dry_run(${offset.get})")
+          .is(failsWith(migrationInProgress("prune_archived_to_offset_dry_run")))
+      And:
+        exit(sql"select * from prune_to_offset(${offset.get})").is(failsWith(migrationInProgress("prune_to_offset")))
+      And:
+        exit(sql"select * from reset_to_offset(${offset.get})").is(failsWith(migrationInProgress("reset_to_offset")))
+      When:
+        Database.call(sql"create schema elsewhere")
+      Then:
+        exit(pruning(offset.get), searchPath = "elsewhere, public")
+          .is(failsWith(migrationInProgress("prune_archived_to_offset")))
+    },
+    funcTest("schema apply fails fast while a prune holds the maintenance lock") {
+      val alice         = Party("Alice")
+      val finishPruning = Capture[UIO[Unit]]
+      val schemaApply   = Capture[Run]
+      Given:
+        context(Pqs37, alice)
+      And:
+        hold(sql"select pg_advisory_xact_lock_shared($MaintenanceLockKey, hashtext(current_schema()))")
+          .is(finishPruning.capture)
+      And:
+        startSchemaApply.is(schemaApply.capture)
+      Then:
+        outcome(schemaApply.get).is(failedWith("Schema migration not started"))
+      When:
+        finishPruning.get
+      And:
+        Pqs.applySchema
     },
     funcTest("restart completes while pruning is in progress") {
       val alice         = Party("Alice")
@@ -138,9 +181,26 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
     run.await.timeout(bound).flatMap {
       case Some(Exit.Success(_)) => ZIO.succeed(Outcome.Succeeded)
       case Some(Exit.Failure(cause)) =>
-        ZIO.succeed(Outcome.Failed(Chunk.from(cause.prettyPrint.linesIterator.filter(_.contains("ERROR:")).distinct)))
+        ZIO.succeed(
+          Outcome.Failed(
+            Chunk.from(
+              cause.prettyPrint.linesIterator.filter(l => l.contains("ERROR:") || l.contains("Exception: ")).distinct
+            )
+          )
+        )
       case None => sessionsWaitingOnLocks.map(Outcome.Running(_))
     }
+
+  private def failedWith(message: String) =
+    isSubtype[Outcome.Failed](hasField("errors", _.errors, exists(containsString(message))))
+
+  private def exit(statement: SqlFragment, searchPath: String = "public") =
+    Database.query(SqlFragment(s"set local search_path = $searchPath").execute *> statement.query[Row].selectAll).exit
+
+  private def failsWith(message: String) = fails(hasMessage(startsWithString(message)))
+
+  private def migrationInProgress(function: String) =
+    s"ERROR: Cannot run $function because a schema migration is in progress"
 
   private val sessionsWaitingOnLocks = Database.getAll[String](
     sql"""select concat_ws(' | ', a.application_name, left(regexp_replace(a.query, '--[^\n]*\n\s*', '', 'g'), 80),
