@@ -243,8 +243,9 @@ object `package` extends RootModule { root =>
       // Write more properties here as needed
       os.write(
         metainf / s"${artifactName()}-version.properties",
+        // Daml libraries are published under the same version as Canton
         s"""${postgres.document.artifactName()}.schema=${latestSchemaVersion()}
-           |daml-sdk.version=${V.damlc}
+           |daml-sdk.version=${V.canton}
            |""".stripMargin
       )
       Seq(PathRef(T.dest))
