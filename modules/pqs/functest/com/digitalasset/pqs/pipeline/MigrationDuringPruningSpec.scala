@@ -154,6 +154,38 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
         repeatableMigrationRuns.is(equalTo(runs.get + 1))
       And:
         Database.query(pruning(offset.get)).exit.is(succeeds(anything))
+    },
+    funcTest("schema migration waits for a running reset") {
+      val alice       = Party("Alice")
+      val offset      = Capture[Long]
+      val runs        = Capture[Long]
+      val finishReset = Capture[UIO[Unit]]
+      Given:
+        context(Pqs, alice)
+      And:
+        prunableOffset.is(offset.capture)
+      And:
+        repeatableMigrationRuns.is(runs.capture)
+      When:
+        changeRepeatableMigrationChecksum
+      And:
+        Database
+          .holdLock(sql"select * from reset_to_offset(${offset.get})".query[Row].selectAll)
+          .is(finishReset.capture)
+      And:
+        Pqs.attemptPipeline(pipelineArgs("Oldest")*)
+      Then:
+        Pqs.stdoutContainsWithin("Executing SQL callback: beforeMigrate", 30.seconds)
+      And:
+        Pqs.exitCode.timeout(5.seconds).is(None)
+      When:
+        finishReset.get
+      Then:
+        Pqs.exitCode.is(ExitCode.success)
+      And:
+        Pqs.stdout.is(!stringContaining("Recoverable"))
+      And:
+        repeatableMigrationRuns.is(equalTo(runs.get + 1))
     }
   )
 
