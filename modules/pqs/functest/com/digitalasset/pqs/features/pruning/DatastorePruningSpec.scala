@@ -11,7 +11,7 @@ import com.digitalasset.pqs.functest.matchers.*
 import com.digitalasset.pqs.services.daml.*
 import com.digitalasset.pqs.services.postgres.*
 import com.digitalasset.pqs.services.pqs.Pqs
-import zio.{Promise, RIO, ZLayer}
+import zio.{Promise, ZLayer}
 import zio.jdbc.sqlInterpolator
 import zio.test.*
 import zio.test.Assertion.*
@@ -36,10 +36,6 @@ object DatastorePruningSpec extends SharedLedgerAndPostgresTest:
 
   extension (offset: Capture[OffsetType])
     def max(other: Capture[OffsetType]) = if offset.get > other.get then offset else other
-
-  extension [R, A](io: RIO[R, A])
-    def failsWithMessage(message: String): RIO[R, TestResult] =
-      io.exit.map(result => assert(result)(fails(hasMessage(startsWithString(message)))))
 
   def spec =
     suite("offset based pruning")(

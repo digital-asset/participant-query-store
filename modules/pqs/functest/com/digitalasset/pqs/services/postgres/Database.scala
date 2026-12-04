@@ -44,6 +44,14 @@ object Database:
   def autoCommit[R: Tag, A](query: => ZIO[ZConnection & R, Throwable, A]) =
     ZIO.service[Database].flatMap(_.autoCommit(query))
 
+  // Takes the lock in a transaction left open until the returned release action closes it
+  def holdLock(lock: ZIO[ZConnection, Throwable, Any]): ZIO[Database & Scope, Throwable, UIO[Unit]] =
+    for
+      tx   <- ZIO.scopeWith(_.fork)
+      conn <- tx.extend[Database](transaction.build)
+      _    <- lock.provideEnvironment(conn)
+    yield tx.close(Exit.unit)
+
   private given Conversion[Option[String], SqlFragment] = _.map(x => sql"$x").getOrElse(sql"")
 
   def __packages(orderBy: SqlFragment = sql"""order by version, name""") = query(

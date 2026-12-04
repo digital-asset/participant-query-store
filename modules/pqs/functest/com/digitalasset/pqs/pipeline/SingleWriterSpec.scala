@@ -199,15 +199,8 @@ object SingleWriterSpec extends SharedLedgerAndPostgresTest:
     whileTrafficRuns(x.svc.exitCode.as(x).raceFirst(y.svc.exitCode.as(y)))
       .timeoutFail(RuntimeException(s"neither ${x.app} nor ${y.app} exited"))(asyncProcessingTimeout + 5.seconds)
 
-  private val blockWatermarkUpdates = holdLock(sql"select 1 from __watermark for update".query[Int].selectAll)
-
-  // Takes the lock in a transaction left open until the returned release action closes it
-  private def holdLock(lock: ZIO[ZConnection, Throwable, Any]): ZIO[Database & Scope, Throwable, UIO[Unit]] =
-    for
-      tx   <- ZIO.scopeWith(_.fork)
-      conn <- tx.extend[Database](Database.transaction.build)
-      _    <- lock.provideEnvironment(conn)
-    yield tx.close(Exit.unit)
+  private val blockWatermarkUpdates =
+    Database.holdLock(sql"select 1 from __watermark for update".query[Int].selectAll)
 
   // Records each claim of the writer slot and each watermark advance with the app that made it
   private val startRecordingWriters: ZIO[Database, Throwable, Unit] =
