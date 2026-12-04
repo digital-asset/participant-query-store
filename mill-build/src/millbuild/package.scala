@@ -18,7 +18,7 @@ package object millbuild {
 
     // Latest snapshot: https://console.cloud.google.com/artifacts/docker/da-images/europe/public-unstable/docker%2Fcanton-base
     // Latest stable: https://console.cloud.google.com/artifacts/docker/da-images/europe/public/docker%2Fcanton-base
-    val canton = "3.8.0-rc2"
+    val canton = "3.8.0"
 
     val bouncyCastle = "1.87"
     val dockerClient = "3.4.0"
