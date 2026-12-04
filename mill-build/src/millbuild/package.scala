@@ -14,11 +14,11 @@ package object millbuild {
 
     // Latest snapshot: https://console.cloud.google.com/artifacts/docker/da-images/europe/public-unstable/components%2Fdamlc
     // Latest stable: https://console.cloud.google.com/artifacts/docker/da-images/europe/public/components%2Fdamlc
-    val damlc = "3.8.0-snapshot.20261120.14936.0.vb226c32a"
+    val damlc = "3.9.0-snapshot.20261203.14960.0.v9d1d92a0"
 
     // Latest snapshot: https://console.cloud.google.com/artifacts/docker/da-images/europe/public-unstable/docker%2Fcanton-base
     // Latest stable: https://console.cloud.google.com/artifacts/docker/da-images/europe/public/docker%2Fcanton-base
-    val canton = "3.8.0"
+    val canton = "3.9.0-snapshot.20261204.21751.0.v1d30521e"
 
     val bouncyCastle = "1.87"
     val dockerClient = "3.4.0"
