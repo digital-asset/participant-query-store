@@ -34,6 +34,10 @@ package object matchers:
     )(implicit diff: OptionalImplicit[Diff[A]], trace: Trace, sourceLocation: SourceLocation): ZIO[R, E, TestResult] =
       ${ utils.Macros.assertZIO_eq_impl('io)('expected)('diff) }
 
+  extension [R, A](io: RIO[R, A])
+    def failsWithMessage(message: String): RIO[R, TestResult] =
+      io.exit.map(result => assert(result)(Assertion.fails(Assertion.hasMessage(Assertion.startsWithString(message)))))
+
   def assertAll[A](assertions: Seq[Assertion[A]]): Assertion[A] =
     assertions.foldLeft[Assertion[A]](Assertion.anything)(_ && _)
 

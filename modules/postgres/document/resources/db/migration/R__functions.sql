@@ -503,6 +503,20 @@ comment on function validate_pruning_offset(checkpoint."offset"%type)
     is $$This function validates the offset for pruning and returns the minimum offset for pruning,
 the new genesis offset, and the expected number of transactions to be affected by the pruning operation.$$;
 
+create or replace procedure __lock_maintenance(caller text) as
+$$
+begin
+    -- 5263699 must match DocumentPostgres.MaintenanceLockKey
+    if not pg_try_advisory_xact_lock(
+            5263699,
+            -- the schema this call's tables resolve to; current_schema() can differ, e.g. with search_path = 'other, public'
+            (select relnamespace::int from pg_class where oid = '__watermark'::regclass)) then
+        raise exception 'Cannot run % because a prune, reset or schema migration is in progress', caller
+            using errcode = 'lock_not_available';
+    end if;
+end;
+$$ language plpgsql;
+
 create or replace function __validate_max_pruned_offset(max_pruned_offset checkpoint."offset"%type)
     returns table
             (
@@ -563,8 +577,7 @@ declare
     cutoff_ix checkpoint.ix%type;
     new_oldest bigint;
 begin
-    -- Lock __pruning_metadata to prevent concurrent pruning or resetting.
-    lock table __pruning_metadata in share update exclusive mode;
+    call __lock_maintenance('prune_archived_to_offset');
 
     -- Log the offset
     raise log 'Pruning up to and including offset: %', max_pruned_offset;
@@ -672,6 +685,8 @@ declare
     cutoff_ix checkpoint.ix%type;
     new_oldest bigint;
 begin
+    call __lock_maintenance('prune_archived_to_offset_dry_run');
+
     -- Log the offset
     raise notice 'DRY-RUN: pruning to offset: %', max_pruned_offset;
 
@@ -766,8 +781,7 @@ declare
     squash_inclusive bigint;
     new_oldest       bigint;
 begin
-    -- Lock __pruning_metadata to prevent concurrent pruning or resetting.
-    lock table __pruning_metadata in share update exclusive mode;
+    call __lock_maintenance('prune_to_offset');
 
     raise warning 'Function prune_to_offset(%) is DEPRECATED.', min_offset
     using detail = 'This implementation is not thread-safe and contains performance bottlenecks.',
@@ -958,11 +972,11 @@ declare
     cutoff_ix  checkpoint.ix%type;
     new_latest bigint;
 begin
+    call __lock_maintenance('reset_to_offset');
+
     -- try locking __watermark table or fail fast
     -- it is unsafe to run reset_to_offset while __watermark is being updated by another process
     lock table __watermark in exclusive mode nowait;
-    -- also lock __pruning_metadata to prevent concurrent prune or reset from writing stale state
-    lock table __pruning_metadata in share update exclusive mode nowait;
 
     -- log the offset
     raise notice 'Reset to offset: %', max_offset;
