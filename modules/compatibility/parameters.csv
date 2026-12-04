@@ -2,18 +2,18 @@ PQS_POSTGRESVERSION,PQS_DAMLSDKVERSION,PQS_CANTONVERSION,PQS_CANTONPROTOCOLVERSI
 # NOTE: if you add/remove tests from this file please run from the following to generate an updated workflow and commit it:
 # modules/compatibility/./run-compatibility-tests.sh -r
 # baseline
-17,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0-rc2,38,2.4,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
+17,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0,38,2.4,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
 # canton / protocol version
 17,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.7.5,36,2.3,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
 17,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.7.5,37,2.4,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
 # lf version
-17,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0-rc2,36,2.1,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
-17,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0-rc2,36,2.2,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
-17,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0-rc2,36,2.3,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
+17,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0,36,2.1,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
+17,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0,36,2.2,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
+17,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0,36,2.3,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
 # postgres version
-14,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0-rc2,38,2.4,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
-15,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0-rc2,38,2.4,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
-16,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0-rc2,38,2.4,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
-18,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0-rc2,38,2.4,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
+14,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0,38,2.4,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
+15,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0,38,2.4,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
+16,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0,38,2.4,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
+18,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0,38,2.4,eclipse-temurin:21-jre@sha256:d2b9f8f12212cadcfdf889461531784e8fd097feade954d65b31ee7a71c473ec
 # jvm version (eclipse-temurin:17-jre)
-17,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0-rc2,38,2.4,eclipse-temurin:17-jre@sha256:1824944ef1bd572d1ff0952afeb2fec7931d77c972c4fbc4dfcdf89f758fb490
+17,3.8.0-snapshot.20261120.14936.0.vb226c32a,3.8.0,38,2.4,eclipse-temurin:17-jre@sha256:1824944ef1bd572d1ff0952afeb2fec7931d77c972c4fbc4dfcdf89f758fb490
