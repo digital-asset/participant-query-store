@@ -38,8 +38,8 @@ mill -w experiments.ping-pong.run "PingPong:setup"
 Check and reformat:
 
 ```text
-mill all.checkScalafmt
-mill all.reformat
+mill __.checkFormat
+mill __.reformat
 ```
 
 ## Functional tests
@@ -54,7 +54,7 @@ Functional tests run against the whole environment (canton, postgres, PQS) runni
 Before starting the tests, a docker image with PQS is built. The tests are ran against:
  - a just built PQS image
  - canton, postgres -- specified either by 
-   - the daml and Canton versions defined in object `V` in `mill-build/src/millbuild/package.scala`, and `forkEnv` function in `build.sc`
+   - the daml and Canton versions defined in object `V` in `mill-build/src/millbuild/package.scala`, and `forkEnv` function in `build.mill`
    - or by the environment variables
      - `PQS_POSTGRESVERSION`
      - `PQS_DAMLSDKVERSION`
@@ -77,7 +77,7 @@ This is not true though, as there are tests that set up ad-hoc docker containers
 
 To specify those parameters for the tests
 
-- `PQS_FT_POOLS=2 PQS_FT_LANES=4 mill pqs.functest.test`
+- `PQS_FT_POOLS=2 PQS_FT_LANES=4 mill pqs.functest.testForked`
 - `PQS_FT_POOLS=2 PQS_FT_LANES=4 mill pqs.functest.testOnly com.digitalasset.pqs.features.filtering.ContractFilteringSpec`
 
 The defaults are computed from Docker's CPUs and memory. See [utils/func-test/src/com/digitalasset/pqs/functest/sbt/FTSpec.scala](utils/func-test/src/com/digitalasset/pqs/functest/sbt/FTSpec.scala).

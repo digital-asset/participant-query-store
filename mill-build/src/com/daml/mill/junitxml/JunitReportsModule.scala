@@ -4,22 +4,22 @@
 package com.daml.mill.junitxml
 
 import mill.scalalib.TestModule
-import mill.testrunner.TestResult
+import mill.javalib.testrunner.TestResult
 import mill.{T, Task}
 
 trait JunitReportsModule extends TestModule {
   override protected def testTask(
       args: Task[Seq[String]],
       globSelectors: Task[Seq[String]]
-  ): Task[(String, Seq[TestResult])] = T.task {
+  ): Task[(msg: String, results: Seq[TestResult])] = Task.Anon {
     val (msg, results) = super.testTask(args, globSelectors)()
     saveJunitReport(
-      millModuleSegments.render,
-      s"${millModuleSegments.parts.last.capitalize}s for ${millModuleSegments.parts.dropRight(1).mkString("/")}",
+      moduleSegments.render,
+      s"${moduleSegments.parts.last.capitalize}s for ${moduleSegments.parts.dropRight(1).mkString("/")}",
       results,
-      T.dest / "results.xml"
+      Task.dest / "results.xml"
     )
-    (msg, results)
+    (msg = msg, results = results)
   }
 
 }

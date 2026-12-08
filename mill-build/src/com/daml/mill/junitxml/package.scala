@@ -19,7 +19,7 @@ package object junitxml {
   def saveJunitReport(
       suiteId: String,
       suiteName: String,
-      reports: Seq[mill.testrunner.TestResult],
+      reports: Seq[mill.javalib.testrunner.TestResult],
       into: os.Path
   ): Unit = {
     val tests = reports.map(report =>

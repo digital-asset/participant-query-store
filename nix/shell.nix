@@ -45,13 +45,13 @@ let
     python3
     ## operator supplied dev only packages:
     scalafmt
-  ])) ++ (lib.optionals stdenv.isDarwin [
+  ])) ++ (lib.optionals stdenv.hostPlatform.isDarwin [
           pkgs.libiconv
           ]);
 in
 pkgs.mkShell {
   packages = requiredPackages;
-  LC_ALL = if stdenv.isDarwin then "" else "C.UTF-8";
+  LC_ALL = if stdenv.hostPlatform.isDarwin then "" else "C.UTF-8";
 
   shellHook = ''
     # there is a nix bug that the directory deleted by _nix_shell_clean_tmpdir can be the same as the general $TEMPDIR

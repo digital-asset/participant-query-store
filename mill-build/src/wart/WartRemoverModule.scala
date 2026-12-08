@@ -8,12 +8,12 @@ import mill._
 import mill.scalalib._
 
 trait WartRemoverModule extends ScalaModule {
-  def warts: T[Seq[String]] = T { Seq.empty[String] }
+  def warts: T[Seq[String]] = Task { Seq.empty[String] }
 
-  override def compileIvyDeps      = T { super.compileIvyDeps() ++ Agg(L.wartRemover) }
-  override def scalacPluginIvyDeps = T { super.scalacPluginIvyDeps() ++ Agg(L.wartRemover) }
+  override def compileMvnDeps      = Task { super.compileMvnDeps() ++ Seq(L.wartRemover) }
+  override def scalacPluginMvnDeps = Task { super.scalacPluginMvnDeps() ++ Seq(L.wartRemover) }
 
-  override def scalacOptions = T {
+  override def scalacOptions = Task {
     super.scalacOptions() ++ warts().map(w => s"-P:wartremover:traverser:org.wartremover.warts.$w")
   }
 }

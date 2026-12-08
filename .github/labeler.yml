@@ -8,7 +8,7 @@ Standard-Change:
   - any-glob-to-any-file: 'mill-build/**'
   - any-glob-to-any-file: '**/Makefile'
   - any-glob-to-any-file: '**/*.nix'
-  - any-glob-to-any-file: '**/*.sc'
+  - any-glob-to-any-file: '**/*.mill'
   - any-glob-to-any-file: '**/*.sh'
 
 

@@ -6,7 +6,7 @@ This project uses [direnv](https://direnv.net/) and [nix](https://nixos.org) to 
 
 Supported operating systems:
 - Ubuntu Linux 20.04+
-- MacOS Ventura 13.3.1 (a)+
+- macOS Sonoma 14+ on Apple silicon
 
 Supported Shells:
 - bash
@@ -78,8 +78,6 @@ Links:
 ```text
 make idea
 ```
-
-To get IDE support in mill's build files under settings in `Language & Frameworks` → `Scala` → `Worksheet` → `Treat .sc files as` choose `Always Ammonite`.
 
 ## Configure VSCode and Metals
 

@@ -155,7 +155,7 @@ object FTSpec extends ZIOSpecDefault:
       )
 
   /** Mill's result.log for the functest test task. The ticker thread in the parent process polls this every 20ms. Mill
-    * runs tests in a sandbox subdirectory of test.dest, and result.log is a sibling of sandbox/.
+    * runs tests in a sandbox subdirectory of testForked.dest, and result.log is a sibling of sandbox/.
     */
   private def findMillResultLog(): Option[Path] =
     val workDir = Paths.get(System.getProperty("user.dir"))

@@ -12,7 +12,7 @@ import os.{Path, Shellable}
 trait ProguardModule extends JavaModule {
 
   def proguardUpstreamJar: T[PathRef] = Task {
-    val out = T.dest / "out.jar"
+    val out = Task.dest / "out.jar"
     Assembly.create(
       destJar = out,
       inputPaths = runClasspath().map(_.path),
@@ -23,7 +23,7 @@ trait ProguardModule extends JavaModule {
   }
 
   def proguardJar: T[PathRef] = Task {
-    val proguardJar = T.dest / "proguard.jar"
+    val proguardJar = Task.dest / "proguard.jar"
 
     val libraryJars = (
       os.list(Path(sys.props("java.home")) / "lib", sort = false).filter(_.ext == "jar")
@@ -50,7 +50,7 @@ trait ProguardModule extends JavaModule {
       jvmArgs = proguardJvmArgs(),
       classPath = proguardClasspath().map(_.path).toSeq,
       mainArgs = args,
-      cwd = T.dest
+      cwd = Task.dest
     )
 
     PathRef(proguardJar)
@@ -58,26 +58,16 @@ trait ProguardModule extends JavaModule {
 
   override def assembly: T[PathRef] = Task {
     val finalJar = Assembly.create(
-      destJar = T.dest / "out.jar",
-      inputPaths = Agg.empty,
+      destJar = Task.dest / "out.jar",
+      inputPaths = Seq(proguardJar().path),
       manifest = manifest(),
-      prependShellScript = Option(prependShellScript()).filter(_ != ""),
-      base = Some(proguardJar().path),
-      assemblyRules = Seq.empty
+      prependShellScript = Option(prependShellScript()).filter(_ != "")
     )
     finalJar.pathRef
   }
 
-  private def proguardClasspath: Target[Agg[PathRef]] = Task {
-    Lib.resolveDependencies(
-      allRepositories(),
-      Agg(
-        scalalib.Lib.depToBoundDep(
-          ivy"com.guardsquare:proguard-base:${proguardVersion()}",
-          mill.main.BuildInfo.scalaVersion
-        )
-      )
-    )
+  private def proguardClasspath: T[Seq[PathRef]] = Task {
+    defaultResolver().classpath(Seq(mvn"com.guardsquare:proguard-base:${proguardVersion()}"))
   }
 
   private def internalProguardOptions: T[Seq[String]] = Task {

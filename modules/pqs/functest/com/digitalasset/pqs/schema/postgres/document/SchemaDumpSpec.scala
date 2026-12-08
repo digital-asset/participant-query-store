@@ -70,10 +70,10 @@ object SchemaDumpSpec extends SharedLedgerAndPostgresTest:
             Assertion.equalTo(copyrightHeaderRegex.replaceFirstIn(checkedIn, ""))
           ) ?? staleMessage)
   ) @@ {
-    // Only run the test against the PG version the schema is generated with (for convenience, the default Postgres version in the build.sc)
+    // Only run the test against the PG version the schema is generated with (for convenience, the default Postgres version in the build.mill)
     // to ensure determinism in comparison of with the checked-in schema dump.
     //
-    // NOTE: Update this range when the default Postgres version in the build.sc changes
+    // NOTE: Update this range when the default Postgres version in the build.mill changes
     onlyPostgresVersion(
       ">=17.0 <18.0.0"
     )

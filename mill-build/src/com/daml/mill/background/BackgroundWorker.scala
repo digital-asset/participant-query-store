@@ -3,7 +3,7 @@
 
 package com.daml.mill.background
 
-import mill.api.Ctx
+import mill.api.TaskCtx
 import mill.api.Result
 import mill.util.Jvm.{javaExe, jdkTool}
 import os.Shellable
@@ -14,23 +14,23 @@ import scala.concurrent.Await
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.util.Try
 
-class BackgroundWorker private (private val env: Map[String, String], private val workerCtx: Ctx) {
+class BackgroundWorker private (private val env: Map[String, String], private val workerCtx: TaskCtx) {
   def env(kv: (String, String)): BackgroundWorker = new BackgroundWorker(env + kv, workerCtx)
 
-  def run(args: Shellable*)(implicit taskCtx: Ctx): Unit = {
-    val proc = spawn(args)(taskCtx)
+  def run(args: Shellable*)(implicit taskCtx: TaskCtx): Unit = {
+    val proc = spawn(args)(using taskCtx)
     proc.join()
     if (proc.exitCode() != 0) throw new RuntimeException(s"Failed with exit code ${proc.exitCode()}")
   }
 
-  def command(args: Shellable*)(implicit taskCtx: Ctx): Result[Unit] = {
-    val proc = spawn(args)(taskCtx)
+  def command(args: Shellable*)(implicit taskCtx: TaskCtx): Result[Unit] = {
+    val proc = spawn(args)(using taskCtx)
     proc.join()
     if (proc.exitCode() == 0) Result.Success(())
     else Result.Failure(s"Failed with exit code ${proc.exitCode()}")
   }
 
-  def spawn(args: Shellable*)(implicit taskCtx: Ctx): os.SubProcess = BackgroundWorker.synchronized {
+  def spawn(args: Shellable*)(implicit taskCtx: TaskCtx): os.SubProcess = BackgroundWorker.synchronized {
     /*
     The algo is the following:
      * Try to atomically create a .lock folder
@@ -82,7 +82,7 @@ class BackgroundWorker private (private val env: Map[String, String], private va
     os.remove.all(procDir)
   }
 
-  def isAlive(implicit taskCtx: Ctx): Boolean = BackgroundWorker.synchronized {
+  def isAlive(implicit taskCtx: TaskCtx): Boolean = BackgroundWorker.synchronized {
     Try(
       lockDir.toIO.exists() &&
         !(lockDir / "stop").toIO.exists() &&
@@ -92,16 +92,16 @@ class BackgroundWorker private (private val env: Map[String, String], private va
 
   private val runnerDir                       = workerCtx.dest / "runner"
   private val procDir                         = workerCtx.dest / "proc"
-  private def taskPath(implicit taskCtx: Ctx) = procDir / (taskCtx.dest relativeTo workerCtx.workspace)
-  private def lockDir(implicit taskCtx: Ctx)  = taskPath / ".lock"
+  private def taskPath(implicit taskCtx: TaskCtx) = procDir / (taskCtx.dest relativeTo workerCtx.workspace)
+  private def lockDir(implicit taskCtx: TaskCtx)  = taskPath / ".lock"
 
-  BackgroundWorker.compileBgWrapperTo(runnerDir)(workerCtx)
+  BackgroundWorker.compileBgWrapperTo(runnerDir)(using workerCtx)
 }
 
 object BackgroundWorker {
-  def apply(env: Map[String, String] = Map.empty)(implicit ctx: Ctx) = new BackgroundWorker(env, ctx)
+  def apply(env: Map[String, String] = Map.empty)(implicit ctx: TaskCtx) = new BackgroundWorker(env, ctx)
 
-  private def compileBgWrapperTo(target: os.Path)(implicit ctx: Ctx): Unit = synchronized {
+  private def compileBgWrapperTo(target: os.Path)(implicit ctx: TaskCtx): Unit = synchronized {
     if (!os.exists(target)) {
       os.makeDir.all(target)
       val sourceFile = target / "BackgroundWrapper.java"

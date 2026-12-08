@@ -18,6 +18,6 @@ paths:
 - A new option must apply on every path that opens a connection: the pool, Flyway/`applySchema`, and
   the CLI subcommands.
 - The shipped jar is ProGuard-shrunk, and functests run that jar: a new dependency or reflective access
-  may need `proguardKeep`/`proguardIgnore` in `build.sc`.
+  may need `proguardKeep`/`proguardIgnore` in `build.mill`.
 - zio-jdbc 0.1.2 decodes a NULL `Long` as 0, inside `Option[Long]` too: select nullable numbers as
   `::text`, or compare them in SQL.

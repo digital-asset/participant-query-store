@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import $meta._
 import com.daml.mill.daml.DamlModule
 import com.daml.mill.docker.BuildxDockerModule
 import com.daml.mill.junitxml.JunitReportsModule
@@ -9,38 +8,33 @@ import com.daml.mill.proguard.ProguardModule
 import coursier.maven.MavenRepository
 import java.nio.file.FileSystems
 import mill._
-import mill.api.Ctx
+import mill.api.{BuildCtx, TaskCtx}
 import mill.contrib.scalapblib.{ScalaPBModule, ScalaPBWorkerApi}
 import mill.javalib.Assembly
 import mill.scalalib.Assembly.Rule
 import mill.scalalib._
 import mill.scalalib.publish._
 import mill.scalalib.scalafmt._
-import mill.testrunner.TestResult
 import millbuild.{L, V}
-import tasks.GlobalTasks
 import wart.WartRemoverModule
 
 import scala.annotation.nowarn
 
-object `package` extends RootModule { root =>
+object `package` extends Module { root =>
   // All Mill modules are under modules/
-  implicit def millModuleBasePath: define.Ctx.BasePath =
-    define.Ctx.BasePath(super.millModuleBasePath.value / "modules")
-
-  object all extends GlobalTasks
+  override def moduleDir: os.Path = super.moduleDir / "modules"
 
   val dockerImage = s"eclipse-temurin:${V.jdk}"
 
-  def isCI: T[Boolean] = T { T.env.contains("CI") }
+  def isCI: T[Boolean] = Task { Task.env.contains("CI") }
 
   /** Workspace-specific suffix for locally-built Docker images. Prevents different checkouts from clobbering each
     * other's images in the shared Docker daemon. Empty on CI.
     */
-  def localImageSuffix: T[String] = Task.Input {
+  def localImageSuffix: T[String] = Task.Uncached {
     if (isCI()) ""
     // This is the hash of the workspace directory, which should be unique per checkout.
-    else s"-${T.workspace.toString.hashCode.toHexString}"
+    else s"-${BuildCtx.workspaceRoot.toString.hashCode.toHexString}"
   }
 
   trait PqsModule extends ScalaModule with ScalafmtModule with WartRemoverModule {
@@ -53,9 +47,9 @@ object `package` extends RootModule { root =>
       }
     }
 
-    override def mandatoryIvyDeps = T { super.mandatoryIvyDeps() ++ Agg(L.pprint) }
+    override def mandatoryMvnDeps = Task { super.mandatoryMvnDeps() ++ Seq(L.pprint) }
 
-    def publishVersion: T[String] = Task.Input { T.env.getOrElse[String]("PQS_VERSION", "UNSPECIFIED") }
+    def publishVersion: T[String] = Task.Input { Task.env.getOrElse[String]("PQS_VERSION", "UNSPECIFIED") }
     def publishVendor: T[String]  = "Digital Asset"
 
     override def warts = Seq(
@@ -84,7 +78,7 @@ object `package` extends RootModule { root =>
       "While"
     )
 
-    override def scalacOptions = T {
+    override def scalacOptions = Task {
       super.scalacOptions() ++ Seq(
         "-deprecation",
         "-feature",
@@ -102,15 +96,18 @@ object `package` extends RootModule { root =>
         with WartRemoverModule {
       override def testFramework: T[String] = "zio.test.sbt.ZTestFramework"
 
-      override def ivyDeps: T[Agg[Dep]] = T {
-        super.ivyDeps() ++ Agg(L.zio.test.test, L.zio.test.sbt, L.zio.test.magnolia, L.zio.test.http)
+      override def mvnDeps: T[Seq[Dep]] = Task {
+        super.mvnDeps() ++ Seq(L.zio.test.test, L.zio.test.sbt, L.zio.test.magnolia, L.zio.test.http)
       }
 
       // Uses TLSv1.2 to avoid JDK-8221218 in forked test runs.
       // See also https://github.com/opensearch-project/security/issues/3299
-      override def forkArgs = T {
+      override def forkArgs = Task {
         Seq("-Xmx4g", "-Djdk.tls.client.protocols=TLSv1.2") ++ super.forkArgs()
       }
+
+      // Mill 1.x spreads test classes over several JVMs by default; keep one JVM per module as on 0.12.
+      override def testParallelism: T[Boolean] = false
     }
 
   }
@@ -119,21 +116,23 @@ object `package` extends RootModule { root =>
   // PQS top-level entry point Application //
   //////////////////////////////////////////////
   object pqs extends PqsModule with ProguardModule with BuildxDockerModule {
-    override def forkArgs = T { Seq("-Djdk.attach.allowAttachSelf") ++ super.forkArgs() }
+    override def forkArgs = Task { Seq("-Djdk.attach.allowAttachSelf") ++ super.forkArgs() }
 
     // Create a pom.xml listing all runtime dependencies
     // Used by Blackduck to scan dependencies
     def pom = Task {
+      val runDeps     = Task.traverse(transitiveRunModuleDeps)(_.runMvnDeps)().flatten
+      val compileDeps = Task.traverse(transitiveModuleDeps)(_.allMvnDeps)().flatten
       val pom = Pom(
         Artifact("com.daml", artifactName(), publishVersion()),
-        (transitiveRunIvyDeps() ++ transitiveIvyDeps()).map(x => Artifact.fromDep(x.toDep, "", "", "")),
+        (runDeps ++ compileDeps).map(bindDependency()).distinct.map(x => Artifact.fromDep(x.toDep, "", "", "")),
         artifactName(),
         PomSettings("description", "org", "http://digitalasset.com", Seq.empty, VersionControl(), Seq.empty),
         Map.empty,
         PackagingType.Jar,
         parentProject = None,
       )
-      val pomPath = T.dest / "pom.xml"
+      val pomPath = Task.dest / "pom.xml"
       os.write.over(pomPath, pom)
       PathRef(pomPath)
     }
@@ -227,7 +226,7 @@ object `package` extends RootModule { root =>
     override def proguardOptimize: T[Boolean] = false
     override def proguardShrink: T[Boolean]   = true
 
-    def latestSchemaVersion = T {
+    def latestSchemaVersion = Task {
       Lib
         .findSourceFiles(postgres.document.resources(), Seq("sql"))
         .map(PathRef(_))
@@ -237,8 +236,8 @@ object `package` extends RootModule { root =>
         .substring(1, 4)
     }
 
-    override def resources = T {
-      val metainf = T.dest / "META-INF"
+    override def resources = Task {
+      val metainf = Task.dest / "META-INF"
       os.makeDir(metainf)
       // Write more properties here as needed
       os.write(
@@ -248,10 +247,10 @@ object `package` extends RootModule { root =>
            |daml-sdk.version=${V.canton}
            |""".stripMargin
       )
-      Seq(PathRef(T.dest))
+      Seq(PathRef(Task.dest))
     }
 
-    override def manifest = T {
+    override def manifest = Task {
       import java.util.jar.Attributes.Name._
       super
         .manifest()
@@ -262,11 +261,11 @@ object `package` extends RootModule { root =>
 
     object docker extends BuildxDockerConfig {
       def moduleName    = "pqs"
-      override def tags = T { Seq(s"${moduleName()}${localImageSuffix()}") }
-      def baseImage     = Task.Input { T.env.getOrElse[String]("PQS_IMAGE_BASE", dockerImage) }
-      def jvmOptions    = T { Seq("-Djdk.attach.allowAttachSelf", "-XX:-UseBASE64Intrinsics") ++ super.jvmOptions() }
+      override def tags = Task { Seq(s"${moduleName()}${localImageSuffix()}") }
+      def baseImage     = Task.Input { Task.env.getOrElse[String]("PQS_IMAGE_BASE", dockerImage) }
+      def jvmOptions    = Task { Seq("-Djdk.attach.allowAttachSelf", "-XX:-UseBASE64Intrinsics") ++ super.jvmOptions() }
 
-      def run = T {
+      def run = Task {
         val mavenRepo = allRepositories()
           .collectFirst { case repo: MavenRepository => repo}
           .getOrElse(coursier.Repositories.central)
@@ -282,9 +281,10 @@ object `package` extends RootModule { root =>
     trait FuncTests extends PqsTests {
       override def testFramework: T[String] = "com.digitalasset.pqs.functest.sbt.FTFramework"
 
-      override def sources = Task.Sources {
-        super.sources().map(p => PathRef(p.path / os.up / os.up / moduleSegments.last.value))
-      }
+      // FTFramework needs every spec in one Runner.tasks call to share infrastructure between them.
+      override def testBatchFrameworkTasks: T[Boolean] = true
+
+      override def sources = Task.Sources(this.moduleDir)
 
       // The environment variables passed to the Mill command when it is run.
       // Wrapped inside a Task.input to prevent mill from caching the variables
@@ -293,7 +293,7 @@ object `package` extends RootModule { root =>
         Task.env
       }
 
-      override def forkEnv = T {
+      override def forkEnv = Task {
         pqs.docker.build()
 
         // There isn't single source of truth for env var names.
@@ -314,7 +314,7 @@ object `package` extends RootModule { root =>
         super.forkEnv() ++ ftConfig ++ dockerImage ++ envInput()
       }
 
-      override def ivyDeps = T { super.ivyDeps() ++ Agg(L.sourceCode) }
+      override def mvnDeps = Task { super.mvnDeps() ++ Seq(L.sourceCode) }
       override def moduleDeps = { super.moduleDeps ++ Seq(utils.`func-test`) }
     }
 
@@ -327,7 +327,7 @@ object `package` extends RootModule { root =>
         super.moduleDeps ++ Seq(functest)
       }
 
-      override def forkEnv = T {
+      override def forkEnv = Task {
         // Added after super.forkEnv() so they override the caller's environment
         super.forkEnv() ++ Map(
           // Run tests one at a time so they don't skew each other's timings
@@ -356,7 +356,7 @@ object `package` extends RootModule { root =>
       postgres.document
     )
 
-    override def ivyDeps = Agg(
+    override def mvnDeps = Seq(
       L.zio.zio,
       L.bouncyCastle.prov,
       L.zio.http,
@@ -373,7 +373,7 @@ object `package` extends RootModule { root =>
   ////////////////////////
 
   object backend extends PqsModule {
-    override def ivyDeps = Agg(
+    override def mvnDeps = Seq(
       L.zio.zio,
       L.zio.streams
     )
@@ -385,7 +385,7 @@ object `package` extends RootModule { root =>
 
   object postgres extends Module {
     object backend extends PqsModule {
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.zio.zio,
         L.zio.streams,
         L.zio.jdbc,
@@ -407,7 +407,7 @@ object `package` extends RootModule { root =>
     }
 
     object document extends PqsModule {
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.commons.text,
         L.flyway.core,
         L.flyway.driverPostgres,
@@ -456,7 +456,7 @@ object `package` extends RootModule { root =>
         logging
       )
 
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.zio.zio,
         L.zio.logging.logging,
         L.zio.logging.slf4jBridge
@@ -471,7 +471,7 @@ object `package` extends RootModule { root =>
         logging
       )
 
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.zio.logging.logging,
         L.zio.logging.slf4jBridge,
         L.zio.metrics.connectors,
@@ -482,7 +482,7 @@ object `package` extends RootModule { root =>
 
     /** Composable app with hierarchical menus */
     object `composable-app` extends PqsModule {
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.zio.zio,
         L.zio.logging.logging
       )
@@ -494,7 +494,7 @@ object `package` extends RootModule { root =>
 
     /** Parse configs from env, system properties, command line arguments */
     object config extends PqsModule {
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.zio.zio,
         L.zio.config.core,
         L.zio.config.typesafe,
@@ -512,7 +512,7 @@ object `package` extends RootModule { root =>
     object diagnostics extends PqsModule {
       override def moduleDeps = Seq(`jdk-helper`)
 
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.commons.lang3,
         L.metrics.micrometerCore,
         L.pprint
@@ -527,14 +527,14 @@ object `package` extends RootModule { root =>
         `safe-equals`
       )
 
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.zio.zio
       )
     }
 
     /** Logging utils */
     object logging extends PqsModule {
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.zio.zio,
         L.zio.config.magnolia,
         L.zio.logging.logging
@@ -543,7 +543,7 @@ object `package` extends RootModule { root =>
 
     /** OpenTelemetry */
     object o11y extends PqsModule {
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.zio.zio,
         L.openTelemetry.api
       )
@@ -563,7 +563,7 @@ object `package` extends RootModule { root =>
     def scalaPBVersion = V.scalaPB
 
     // Disable warnings for generated sources until source-scoped -Wconf rules are available.
-    override def scalacOptions = T { super.scalacOptions() ++ Seq("-Wconf:any:silent") }
+    override def scalacOptions = Task { super.scalacOptions() ++ Seq("-Wconf:any:silent") }
 
     override def repositoriesTask = Task.Anon {
       super.repositoriesTask() ++ Seq {
@@ -572,16 +572,16 @@ object `package` extends RootModule { root =>
     }
 
     private def unpackProtoSources(
-        jars: Agg[PathRef],
+        jars: Seq[PathRef],
         includePattern: String = "glob:**/*.proto",
         excludePattern: String = "glob:{}"
-    )(implicit ctx: Ctx.Dest): PathRef = {
+    )(using ctx: TaskCtx.Dest): PathRef = {
       val unpacked       = ctx.dest / "unpacked"
       val target         = ctx.dest / "target"
       val includeMatcher = FileSystems.getDefault.getPathMatcher(includePattern)
       val excludeMatcher = FileSystems.getDefault.getPathMatcher(excludePattern)
       jars.iterator
-        .foreach { path => mill.api.IO.unpackZip(path.path, unpacked.relativeTo(ctx.dest)) }
+        .foreach { path => os.unzip(path.path, unpacked) }
       os.walk(unpacked)
         .filter(os.isFile(_))
         .map(_.relativeTo(unpacked))
@@ -590,8 +590,8 @@ object `package` extends RootModule { root =>
       PathRef(target)
     }
 
-    override def scalaPBSources = T {
-      val damlJars = resolveDeps(T.task { Agg(L.canton.ledgerApiProto).map(bindDependency()) })()
+    override def scalaPBSources = Task {
+      val damlJars = defaultResolver().classpath(Seq(L.canton.ledgerApiProto))
       val includeProtos = Seq(
         "com/daml/**/*.proto",
         "google/protobuf/*.proto",
@@ -604,19 +604,19 @@ object `package` extends RootModule { root =>
         damlJars,
         excludePattern = "glob:com/daml/ledger/api/scalapb/package.proto",
         includePattern = s"glob:{${includeProtos.mkString(",")}}"
-      )(T.dest / "daml")
+      )(using Task.dest / "daml")
 
-      T.log.info("Done extracting scalaPBSources")
+      Task.log.info("Done extracting scalaPBSources")
 
       Seq(damlProtos)
     }
 
-    override def compileScalaPB: T[PathRef] = T.persistent {
+    override def compileScalaPB: T[PathRef] = Task(persistent = true) {
       val zioPluginMain      = utils.`zio-grpc-codegen`.finalMainClass()
       val zioPluginClasspath = utils.`zio-grpc-codegen`.runClasspath()
 
-      os.makeDir.all(T.dest / "zio")
-      os.makeDir.all(T.dest / "scala-unused")
+      os.makeDir.all(Task.dest / "zio")
+      os.makeDir.all(Task.dest / "scala-unused")
 
       ScalaPBWorkerApi
         .scalaPBWorker()
@@ -624,22 +624,23 @@ object `package` extends RootModule { root =>
           scalaPBClasspath() ++ zioPluginClasspath,
           scalaPBSources().map(_.path),
           scalaPBOptions(),
-          T.dest / "scala-unused",
+          Task.dest / "scala-unused",
           scalaPBCompileOptions() ++ Seq(
             s"--custom-gen=zio=$zioPluginMain",
-            s"--zio_out=${T.dest}/zio"
-          )
+            s"--zio_out=${Task.dest}/zio"
+          ),
+          scalaPBGenerators()
         )
 
-      PathRef(T.dest)
+      PathRef(Task.dest)
     }
 
     override def generatedSources = Task {
       Seq(PathRef(compileScalaPB().path / "zio"))
     }
 
-    override def ivyDeps = T {
-      Agg(
+    override def mvnDeps = Task {
+      Seq(
         L.canton.ledgerApi,
         L.zio.zio,
         L.zio.streams,
@@ -650,7 +651,7 @@ object `package` extends RootModule { root =>
   }
 
   object auth extends PqsModule {
-    override def ivyDeps = Agg(
+    override def mvnDeps = Seq(
       L.zio.zio,
       L.sttp.zio,
       L.sttp.okhttp,
@@ -670,7 +671,7 @@ object `package` extends RootModule { root =>
 
   /* Idiomatic zio module to talk to ledger */
   object `zio-daml` extends PqsModule {
-    override def ivyDeps = Agg(
+    override def mvnDeps = Seq(
       L.zio.zio,
       L.zio.streams,
       L.semver,
@@ -697,27 +698,27 @@ object `package` extends RootModule { root =>
     }
 
     object test extends PqsTests {
-      override def ivyDeps = T {
-        super.ivyDeps() ++ Agg(
+      override def mvnDeps = Task {
+        super.mvnDeps() ++ Seq(
           L.zio.test.mock
         )
       }
 
       /* Expose the built DAR on the test classpath at the path PackageServiceSpec loads it from. */
-      def decodableTestModuleResource = T {
-        val pkgDir = T.dest / "com" / "digitalasset" / "zio" / "daml" / "ledgerapi"
+      def decodableTestModuleResource = Task {
+        val pkgDir = Task.dest / "com" / "digitalasset" / "zio" / "daml" / "ledgerapi"
         os.makeDir.all(pkgDir)
         os.copy.over(`decodable-test-module`.dar().path, pkgDir / "decodable-test-module.dar")
-        PathRef(T.dest)
+        PathRef(Task.dest)
       }
 
-      override def resources = T { super.resources() ++ Seq(decodableTestModuleResource()) }
+      override def resources = Task { super.resources() ++ Seq(decodableTestModuleResource()) }
     }
   }
 
   object utils extends Module {
     object `canonical-types` extends PqsModule {
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.zio.zio,
         L.zio.config.magnolia,
         L.transcode.schema
@@ -730,7 +731,7 @@ object `package` extends RootModule { root =>
     }
 
     object `zio-grpc-codegen` extends PqsModule {
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.scalapb.compiler,
         L.transcode.daml
       )
@@ -741,7 +742,7 @@ object `package` extends RootModule { root =>
         `app-blocks`.`safe-equals`
       )
 
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.oslib,
         L.zio.zio,
         L.zio.streams,
@@ -759,7 +760,7 @@ object `package` extends RootModule { root =>
         `zio-daml`
       )
 
-      override def ivyDeps = Agg(
+      override def mvnDeps = Seq(
         L.sbtTestInterface,
         L.zio.process,
         L.zio.test.test,
