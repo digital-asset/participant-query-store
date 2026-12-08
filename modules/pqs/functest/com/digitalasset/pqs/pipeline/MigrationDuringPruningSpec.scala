@@ -21,20 +21,20 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
 
   def spec = suite("migration during pruning")(
     funcTest("repeatable migration fails fast while pruning is in progress") {
-      val alice         = Party("Alice")
-      val offset        = Capture[Long]
-      val runs          = Capture[Long]
-      val finishPruning = Capture[UIO[Unit]]
+      val alice                = Party("Alice")
+      val offset               = Capture[Long]
+      val repeatableMigrations = Capture[Long]
+      val finishPruning        = Capture[UIO[Unit]]
       Given:
         context(Pqs, alice)
       And:
         prunableOffset.is(offset.capture)
       And:
-        repeatableMigrationRuns.is(runs.capture)
+        countRepeatableMigrations.is(repeatableMigrations.capture)
       When:
         changeRepeatableMigrationChecksum
       And:
-        holdPruning(offset.get).is(finishPruning.capture)
+        startPruning(offset.get).is(finishPruning.capture)
       And:
         Pqs.attemptApplySchema
       Then:
@@ -46,7 +46,7 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
       And:
         Pqs.applySchema
       Then:
-        repeatableMigrationRuns.is(equalTo(runs.get + 1))
+        countRepeatableMigrations.is(equalTo(repeatableMigrations.get + 1))
     },
     funcTest("prune fails fast while a schema migration holds the maintenance lock") {
       val alice  = Party("Alice")
@@ -79,12 +79,12 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
           .failsWithMessage(maintenanceInProgress("prune_archived_to_offset"))
     },
     funcTest("schema apply fails fast while a prune holds the maintenance lock") {
-      val alice         = Party("Alice")
-      val finishPruning = Capture[UIO[Unit]]
+      val alice                  = Party("Alice")
+      val releaseMaintenanceLock = Capture[UIO[Unit]]
       Given:
         context(Pqs37, alice)
       And:
-        holdMaintenanceLock.is(finishPruning.capture)
+        holdMaintenanceLock.is(releaseMaintenanceLock.capture)
       And:
         Pqs.attemptApplySchema
       Then:
@@ -92,7 +92,7 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
       And:
         Pqs.stderr.is(stringContaining(migrationNotStarted))
       When:
-        finishPruning.get
+        releaseMaintenanceLock.get
       And:
         Pqs.applySchema
     },
@@ -104,25 +104,25 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
       And:
         prunableOffset.is(offset.capture)
       When:
-        holdPruning(offset.get)
+        startPruning(offset.get)
       And:
         Pqs.runPipeline((pipelineArgs("Oldest") :+ "--retry-counter-attempts=0")*)
     },
     funcTest("pipeline retries the repeatable migration after pruning ends") {
-      val alice         = Party("Alice")
-      val offset        = Capture[Long]
-      val runs          = Capture[Long]
-      val finishPruning = Capture[UIO[Unit]]
+      val alice                = Party("Alice")
+      val offset               = Capture[Long]
+      val repeatableMigrations = Capture[Long]
+      val finishPruning        = Capture[UIO[Unit]]
       Given:
         context(Pqs, alice)
       And:
         prunableOffset.is(offset.capture)
       And:
-        repeatableMigrationRuns.is(runs.capture)
+        countRepeatableMigrations.is(repeatableMigrations.capture)
       When:
         changeRepeatableMigrationChecksum
       And:
-        holdPruning(offset.get).is(finishPruning.capture)
+        startPruning(offset.get).is(finishPruning.capture)
       And:
         Pqs.attemptPipeline(pipelineArgs("Oldest")*)
       Then:
@@ -132,38 +132,38 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
       Then:
         Pqs.exitCode.is(ExitCode.success)
       And:
-        repeatableMigrationRuns.is(equalTo(runs.get + 1))
+        countRepeatableMigrations.is(equalTo(repeatableMigrations.get + 1))
     },
     funcTest("prune succeeds while the pipeline that applied a migration keeps running") {
-      val alice  = Party("Alice")
-      val offset = Capture[Long]
-      val runs   = Capture[Long]
+      val alice                = Party("Alice")
+      val offset               = Capture[Long]
+      val repeatableMigrations = Capture[Long]
       Given:
         context(Pqs, alice)
       And:
         prunableOffset.is(offset.capture)
       And:
-        repeatableMigrationRuns.is(runs.capture)
+        countRepeatableMigrations.is(repeatableMigrations.capture)
       When:
         changeRepeatableMigrationChecksum
       And:
         Pqs.pipeline(pipelineArgs("Oldest", stopAtLatest = false)*)
       Then:
-        repeatableMigrationRuns.is(equalTo(runs.get + 1))
+        countRepeatableMigrations.is(equalTo(repeatableMigrations.get + 1))
       And:
         Database.query(pruning(offset.get)).exit.is(succeeds(anything))
     },
     funcTest("schema migration waits for a running reset") {
-      val alice       = Party("Alice")
-      val offset      = Capture[Long]
-      val runs        = Capture[Long]
-      val finishReset = Capture[UIO[Unit]]
+      val alice                = Party("Alice")
+      val offset               = Capture[Long]
+      val repeatableMigrations = Capture[Long]
+      val finishReset          = Capture[UIO[Unit]]
       Given:
         context(Pqs, alice)
       And:
         prunableOffset.is(offset.capture)
       And:
-        repeatableMigrationRuns.is(runs.capture)
+        countRepeatableMigrations.is(repeatableMigrations.capture)
       When:
         changeRepeatableMigrationChecksum
       And:
@@ -183,14 +183,13 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
       And:
         Pqs.stdout.is(!stringContaining("Recoverable"))
       And:
-        repeatableMigrationRuns.is(equalTo(runs.get + 1))
+        countRepeatableMigrations.is(equalTo(repeatableMigrations.get + 1))
     }
   )
 
   private def pipelineArgs(start: String, stopAtLatest: Boolean = true) = Seq(
     "--pipeline-datasource=TransactionTreeStream",
-    s"--pipeline-ledger-start=$start",
-    "--pipeline-filter-contracts=*"
+    s"--pipeline-ledger-start=$start"
   ) ++ Option.when(stopAtLatest)("--pipeline-ledger-stop=Latest")
 
   private def context(ingestWith: Pqs, alice: Party) =
@@ -204,7 +203,7 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
 
   private def pruning(offset: Long) = sql"select * from prune_archived_to_offset($offset)"
 
-  private def holdPruning(offset: Long) = Database.holdLock(pruning(offset).query[Row].selectAll)
+  private def startPruning(offset: Long) = Database.holdLock(pruning(offset).query[Row].selectAll)
 
   private val holdMaintenanceLock = Database.holdLock(
     sql"select pg_advisory_xact_lock($MaintenanceLockKey, (select oid::int from pg_namespace where nspname = current_schema()))"
@@ -212,7 +211,7 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
       .selectAll
   )
 
-  private val repeatableMigrationRuns = Database.get[Long](
+  private val countRepeatableMigrations = Database.get[Long](
     sql"select count(*) from flyway_schema_history where script = 'R__views_and_triggers.sql'"
   )
 

@@ -11,7 +11,6 @@ import com.digitalasset.pqs.functest.matchers.*
 import com.digitalasset.pqs.services.daml.*
 import com.digitalasset.pqs.services.postgres.*
 import com.digitalasset.pqs.services.pqs.Pqs
-import zio.{Promise, ZLayer}
 import zio.jdbc.sqlInterpolator
 import zio.test.*
 import zio.test.Assertion.*
@@ -362,9 +361,7 @@ object DatastorePruningSpec extends SharedLedgerAndPostgresTest:
       })*
     ) + suite("pruning lock contention")(
       funcTest("a second prune or a dry run fails fast while a prune is in progress") {
-        @volatile var pruneStarted: Promise[Nothing, Unit] = null
-        @volatile var releasePrune: Promise[Nothing, Unit] = null
-        val pruneTarget                                    = Capture[OffsetType]
+        val pruneTarget = Capture[OffsetType]
 
         Given:
           context
@@ -375,31 +372,8 @@ object DatastorePruningSpec extends SharedLedgerAndPostgresTest:
             anything | anything | anything | pruneTarget.capture | anything | anything
           }.transpose
         When:
-          // prune_archived_to_offset takes the maintenance lock, an exclusive transaction-level
-          // advisory lock (see __lock_maintenance in R__functions.sql). Holding the transaction
-          // open (blocking on releasePrune) keeps it until we release it.
-          //
-          // Why sql"begin" is needed: Postgres.query wraps the effect in zio-jdbc's `transact`,
-          // which manages the connection's autocommit mode. An explicit BEGIN ensures the lock
-          // acquired inside prune_archived_to_offset is held across our await boundary. Without
-          // it, zio-jdbc may commit the implicit transaction, releasing the lock prematurely.
-          ZLayer.fromZIO {
-            for {
-              _ <- Promise.make[Nothing, Unit].map(pruneStarted = _)
-              _ <- Promise.make[Nothing, Unit].map(releasePrune = _)
-              _ <- Database.query {
-                for {
-                  _ <- sql"begin".execute
-                  _ <- sql"select * from prune_archived_to_offset(${pruneTarget.get})".query[String].selectOne
-                  _ <- pruneStarted.succeed(())
-                  _ <- releasePrune.await
-                } yield ()
-              }.fork
-            } yield ()
-          }
-        When:
-          pruneStarted.await
-        Expect:
+          Database.holdLock(sql"select * from prune_archived_to_offset(${pruneTarget.get})".query[Row].selectAll)
+        Then:
           // both fail fast on the maintenance lock instead of waiting
           Database
             .query(sql"select * from prune_archived_to_offset(${pruneTarget.get})")
@@ -412,10 +386,5 @@ object DatastorePruningSpec extends SharedLedgerAndPostgresTest:
             .failsWithMessage(
               "ERROR: Cannot run prune_archived_to_offset_dry_run because a prune, reset or schema migration is in progress"
             )
-        When:
-          // Release the prune transaction. The forked fiber may be interrupted by the test
-          // framework's layer teardown, rolling back the prune. This is fine: the fail-fast
-          // errors above already proved the prune holds the maintenance lock.
-          releasePrune.succeed(())
       }
     )
