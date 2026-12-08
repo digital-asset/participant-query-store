@@ -19,8 +19,6 @@ import scala.language.implicitConversions
 
 object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
 
-  override protected def instructionTimeout = 60.seconds
-
   def spec = suite("migration during pruning")(
     funcTest("repeatable migration fails fast while pruning is in progress") {
       val alice         = Party("Alice")
