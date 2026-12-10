@@ -10,12 +10,14 @@ import com.digitalasset.pqs.o11y.metrics.latency
 import com.digitalasset.pqs.o11y.traces
 import com.digitalasset.pqs.o11y.traces.given
 import com.digitalasset.pqs.postgres.backend.*
+import com.digitalasset.pqs.utils.safeequals.===
 import com.digitalasset.transcode.Codec
 import com.digitalasset.transcode.schema.*
 import com.digitalasset.zio.daml.{DamlSchema, JsonCodecs}
 import io.github.classgraph.ClassGraph
 import org.flywaydb.core.Flyway
 import org.flywaydb.core.api.ResourceProvider
+import org.flywaydb.core.api.callback.{BaseCallback, Context as FlywayContext, Event as FlywayEvent}
 import org.flywaydb.core.api.resource.LoadableResource
 import org.flywaydb.core.internal.jdbc.DriverDataSource
 import ujson.Value
@@ -28,12 +30,13 @@ import zio.metrics.MetricKeyType.Histogram.Boundaries
 import zio.stream.{ZChannel, ZPipeline, ZSink}
 
 import java.io.{Reader, StringReader}
+import java.sql.{SQLException, Statement}
 import java.time.Instant
 import java.util
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.language.implicitConversions
-import scala.util.Using
+import scala.util.{Failure, Success, Try, Using}
 
 final case class DocumentPostgres(
     poolConfig: PostgresConfig,
@@ -674,6 +677,9 @@ object DocumentPostgres:
     }
   }
 
+  // Must match __lock_maintenance in R__functions.sql
+  val MaintenanceLockKey = 5263699
+
   private def migrateSchema(pgCfg: PostgresConfig, instanceId: InstanceId, doBaseline: Boolean): Unit =
     Flyway
       .configure()
@@ -716,6 +722,52 @@ object DocumentPostgres:
             .get
             .asJava
       })
+      .callbacks(ClaimWatermark, MaintenanceLock)
       .load()
       .migrate()
+
+  private object ClaimWatermark extends BaseCallback:
+    override def supports(event: FlywayEvent, context: FlywayContext): Boolean =
+      event === FlywayEvent.BEFORE_MIGRATE
+    def handle(event: FlywayEvent, context: FlywayContext): Unit =
+      Using.resource(context.getConnection.createStatement())(claimWatermark)
+
+  private object MaintenanceLock extends BaseCallback:
+    override def supports(event: FlywayEvent, context: FlywayContext): Boolean =
+      event === FlywayEvent.BEFORE_EACH_MIGRATE
+    def handle(event: FlywayEvent, context: FlywayContext): Unit =
+      Using.resource(context.getConnection.createStatement())(lockMaintenance)
+
+  private def claimWatermark(statement: Statement): Unit =
+    val hasInstanceId = selectBoolean(
+      statement,
+      """select exists (select 1 from information_schema.columns
+         where table_name = '__watermark' and column_name = 'instance_id' and table_schema = current_schema())"""
+    )
+    if hasInstanceId then
+      if !tryLockWatermark(statement) then
+        throw SchemaMigrationNotStartedException("a reset or another process is locking __watermark")
+      statement.execute("update __watermark set instance_id = current_setting('scribe.instance')")
+
+  private val LockNotAvailable = "55P03"
+
+  private def tryLockWatermark(statement: Statement): Boolean =
+    Try(statement.execute("lock table __watermark in row exclusive mode nowait")) match
+      case Success(_)                                                       => true
+      case Failure(ex: SQLException) if ex.getSQLState === LockNotAvailable => false
+      case Failure(ex)                                                      => throw ex
+
+  private def lockMaintenance(statement: Statement): Unit =
+    if !tryLockMaintenance(statement) then
+      throw SchemaMigrationNotStartedException("a prune, reset or another schema migration is in progress")
+
+  private def tryLockMaintenance(statement: Statement): Boolean =
+    val key = s"$MaintenanceLockKey, (select oid::int from pg_namespace where nspname = current_schema())"
+    selectBoolean(statement, s"select pg_try_advisory_lock($key)")
+
+  private def selectBoolean(statement: Statement, query: String): Boolean =
+    Using.resource(statement.executeQuery(query))(result => result.next() && result.getBoolean(1))
 end DocumentPostgres
+
+final class SchemaMigrationNotStartedException(reason: String)
+    extends Exception(s"Schema migration not started because $reason")

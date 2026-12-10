@@ -272,6 +272,12 @@ trait Pqs:
     CliRun
   ] = datastore("schema", "apply").flatMap(CliRun.expectSuccess)
 
+  val attemptApplySchema: ZLayer[
+    Docker & Parties & Postgres & Database & Ledger,
+    Throwable,
+    CliRun
+  ] = datastore("schema", "apply").flatMap(CliRun.fromSvc)
+
   /** Run CLI command in Pqs and wrap the result into Layer */
   def run(cmd: Shellable*): ZLayer[Docker, Throwable, CliRun] =
     Docker.service[Unit](image = image)(cmd).flatMap(CliRun.fromSvc)

@@ -11,7 +11,6 @@ import com.digitalasset.pqs.functest.matchers.*
 import com.digitalasset.pqs.services.daml.*
 import com.digitalasset.pqs.services.postgres.*
 import com.digitalasset.pqs.services.pqs.Pqs
-import zio.{Promise, RIO, ZLayer}
 import zio.jdbc.sqlInterpolator
 import zio.test.*
 import zio.test.Assertion.*
@@ -36,10 +35,6 @@ object DatastorePruningSpec extends SharedLedgerAndPostgresTest:
 
   extension (offset: Capture[OffsetType])
     def max(other: Capture[OffsetType]) = if offset.get > other.get then offset else other
-
-  extension [R, A](io: RIO[R, A])
-    def failsWithMessage(message: String): RIO[R, TestResult] =
-      io.exit.map(result => assert(result)(fails(hasMessage(startsWithString(message)))))
 
   def spec =
     suite("offset based pruning")(
@@ -365,10 +360,8 @@ object DatastorePruningSpec extends SharedLedgerAndPostgresTest:
           } `returns` Table { "three" | threeCreated | threeUpdated }
       })*
     ) + suite("pruning lock contention")(
-      funcTest("concurrent prunes block each other via SHARE UPDATE EXCLUSIVE") {
-        @volatile var pruneStarted: Promise[Nothing, Unit] = null
-        @volatile var releasePrune: Promise[Nothing, Unit] = null
-        val pruneTarget                                    = Capture[OffsetType]
+      funcTest("a second prune or a dry run fails fast while a prune is in progress") {
+        val pruneTarget = Capture[OffsetType]
 
         Given:
           context
@@ -379,51 +372,19 @@ object DatastorePruningSpec extends SharedLedgerAndPostgresTest:
             anything | anything | anything | pruneTarget.capture | anything | anything
           }.transpose
         When:
-          // Fork a transaction that calls the actual prune function. prune_archived_to_offset
-          // acquires SHARE UPDATE EXCLUSIVE on __pruning_metadata (see R__functions.sql), which
-          // self-conflicts per the PostgreSQL lock compatibility matrix. By holding the
-          // transaction open (blocking on releasePrune), the lock persists until we release it.
-          //
-          // Why sql"begin" is needed: Postgres.query wraps the effect in zio-jdbc's `transact`,
-          // which manages the connection's autocommit mode. An explicit BEGIN ensures the lock
-          // acquired inside prune_archived_to_offset is held across our await boundary. Without
-          // it, zio-jdbc may commit the implicit transaction, releasing the lock prematurely.
-          ZLayer.fromZIO {
-            for {
-              _ <- Promise.make[Nothing, Unit].map(pruneStarted = _)
-              _ <- Promise.make[Nothing, Unit].map(releasePrune = _)
-              _ <- Database.query {
-                for {
-                  _ <- sql"begin".execute
-                  _ <- sql"select * from prune_archived_to_offset(${pruneTarget.get})".query[String].selectOne
-                  _ <- pruneStarted.succeed(())
-                  _ <- releasePrune.await
-                } yield ()
-              }.fork
-            } yield ()
-          }
-        When:
-          pruneStarted.await
-        Expect:
-          // A second concurrent prune should block on the same SHARE UPDATE EXCLUSIVE lock
-          // and time out, proving that two prune operations cannot run simultaneously.
-          //
-          // The second call also needs sql"begin" because SET LOCAL and the lock acquired by
-          // prune_archived_to_offset require an active transaction block. Without BEGIN,
-          // PostgreSQL rejects LOCK TABLE with "can only be used in transaction blocks".
+          Database.holdLock(sql"select * from prune_archived_to_offset(${pruneTarget.get})".query[Row].selectAll)
+        Then:
+          // both fail fast on the maintenance lock instead of waiting
           Database
-            .query {
-              for {
-                _ <- sql"begin".execute
-                _ <- sql"SET LOCAL lock_timeout = '3s'".execute
-                r <- sql"select * from prune_archived_to_offset(${pruneTarget.get})".query[String].selectOne
-              } yield r
-            }
-            .failsWithMessage("ERROR: canceling statement due to lock timeout")
-        When:
-          // Release the prune transaction. The forked fiber may be interrupted by the test
-          // framework's layer teardown, rolling back the prune. This is fine: the lock timeout
-          // above already proved SHARE UPDATE EXCLUSIVE self-conflicts.
-          releasePrune.succeed(())
+            .query(sql"select * from prune_archived_to_offset(${pruneTarget.get})")
+            .failsWithMessage(
+              "ERROR: Cannot run prune_archived_to_offset because a prune, reset or schema migration is in progress"
+            )
+        And:
+          Database
+            .query(sql"select * from prune_archived_to_offset_dry_run(${pruneTarget.get})")
+            .failsWithMessage(
+              "ERROR: Cannot run prune_archived_to_offset_dry_run because a prune, reset or schema migration is in progress"
+            )
       }
     )
