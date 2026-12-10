@@ -74,6 +74,7 @@ final case class DocumentPostgres(
       >>> batchStatements
       >>> waitPoint("pipeline_wp_acs_batched_statements")
       >>> prepareStatements
+      >>> ZPipeline.map(asSeedWriter[Chunk[Watermark]])
       >>> waitPoint("pipeline_wp_acs_prepared_statements")
       >>> executePar(16)
       >>> ZPipeline.flattenChunks
@@ -106,7 +107,7 @@ final case class DocumentPostgres(
       .mapChunksZIO(chunk =>
         ZIO.whenCase(chunk.headOption) {
           case Some(Offset.Genesis) =>
-            tx(Model.prepareStatement(Chunk(Transaction(Genesis._2, Genesis._1))))
+            tx(asSeedWriter(Model.prepareStatement(Chunk(Transaction(Genesis._2, Genesis._1)))))
               .as(Chunk.empty)
         } *> ZIO.attempt {
           chunk.collect {
@@ -286,8 +287,14 @@ final case class DocumentPostgres(
 
   private def updateAcsOffsets =
     ZPipeline[Watermark].tap(wm =>
-      tx(sql"""update __transactions set "offset" = ${wm.offset.toLong} where ix = ${Genesis._2};""".update)
+      tx(
+        asSeedWriter(sql"""update __transactions set "offset" = ${wm.offset.toLong} where ix = ${Genesis._2};""".update)
+      )
     )
+
+  // A takeover's cleanup waits for open seed writes, and later ones fail the writer check
+  private def asSeedWriter[A](write: ZIO[ZConnection, Throwable, A]): ZIO[ZConnection, Throwable, A] =
+    sql"lock table __watermark in row share mode".execute *> sql"call __ensure_writer_valid()".execute *> write
 
   private implicit def stringSetter[T <: String | Offset]: Setter[T] =
     Setter(

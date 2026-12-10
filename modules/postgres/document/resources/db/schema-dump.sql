@@ -273,7 +273,7 @@ declare
 begin
     lock table __watermark in exclusive mode;
     select ix from latest_checkpoint() into latest_ix;
-    call __delete_transactions_after(coalesce(latest_ix, 0));
+    call __delete_transactions_after(coalesce(latest_ix, -1));
     update __watermark set instance_id = current_setting('scribe.instance');
 end
 $$;
