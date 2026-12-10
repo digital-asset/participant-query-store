@@ -84,7 +84,7 @@ change, and never call a change performance-neutral without numbers.
 - The SQL API (the `contract` type, read functions, prune results) is public: append new columns at
   the end, never insert or reorder, and mark breaking changes `*BREAKING*` in `UNRELEASED.md`.
 - PQS is a single writer, fenced by `__watermark.instance_id` matching the session setting
-  `scribe.instance` (V005; rotated by `beforeMigrate.sql`, startup cleanup and `reset_to_offset`). The
-  watermark trigger updates `__contracts` rows by `ctid`, which is only safe while nothing else updates
-  them. The deprecated `prune_to_offset` does (`__delete_transactions_before`), so it must not run
-  during ingestion.
+  `scribe.instance` (V005; rotated by the `ClaimWatermark` Flyway callback in `DocumentPostgres`,
+  startup cleanup and `reset_to_offset`). The watermark trigger updates `__contracts` rows by `ctid`,
+  which is only safe while nothing else updates them. The deprecated `prune_to_offset` does
+  (`__delete_transactions_before`), so it must not run during ingestion.

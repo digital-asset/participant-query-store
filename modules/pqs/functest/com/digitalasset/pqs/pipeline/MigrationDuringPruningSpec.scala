@@ -153,7 +153,7 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
       And:
         Database.query(pruning(offset.get)).exit.is(succeeds(anything))
     },
-    funcTest("schema migration waits for a running reset") {
+    funcTest("pipeline retries the repeatable migration after a reset ends") {
       val alice                = Party("Alice")
       val offset               = Capture[Long]
       val repeatableMigrations = Capture[Long]
@@ -173,15 +173,11 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
       And:
         Pqs.attemptPipeline(pipelineArgs("Oldest")*)
       Then:
-        Pqs.stdoutContainsWithin("Executing SQL callback: beforeMigrate", 30.seconds)
-      And:
-        Pqs.exitCode.timeout(5.seconds).is(None)
+        Pqs.stdoutContainsWithin(watermarkLocked, 30.seconds)
       When:
         finishReset.get
       Then:
         Pqs.exitCode.is(ExitCode.success)
-      And:
-        Pqs.stdout.is(!stringContaining("Recoverable"))
       And:
         countRepeatableMigrations.is(equalTo(repeatableMigrations.get + 1))
     }
@@ -224,6 +220,8 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
 
   private val migrationNotStarted =
     "Schema migration not started because a prune, reset or another schema migration is in progress"
+
+  private val watermarkLocked = "Schema migration not started because a reset or another process is locking __watermark"
 
   private def maintenanceInProgress(function: String) =
     s"ERROR: Cannot run $function because a prune, reset or schema migration is in progress"

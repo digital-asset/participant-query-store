@@ -30,13 +30,13 @@ import zio.metrics.MetricKeyType.Histogram.Boundaries
 import zio.stream.{ZChannel, ZPipeline, ZSink}
 
 import java.io.{Reader, StringReader}
-import java.sql.{Connection, ResultSet}
+import java.sql.{SQLException, Statement}
 import java.time.Instant
 import java.util
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.language.implicitConversions
-import scala.util.Using
+import scala.util.{Failure, Success, Try, Using}
 
 final case class DocumentPostgres(
     poolConfig: PostgresConfig,
@@ -722,37 +722,52 @@ object DocumentPostgres:
             .get
             .asJava
       })
-      .callbacks(MaintenanceLock)
+      .callbacks(ClaimWatermark, MaintenanceLock)
       .load()
       .migrate()
+
+  private object ClaimWatermark extends BaseCallback:
+    override def supports(event: FlywayEvent, context: FlywayContext): Boolean =
+      event === FlywayEvent.BEFORE_MIGRATE
+    def handle(event: FlywayEvent, context: FlywayContext): Unit =
+      Using.resource(context.getConnection.createStatement())(claimWatermark)
 
   private object MaintenanceLock extends BaseCallback:
     override def supports(event: FlywayEvent, context: FlywayContext): Boolean =
       event === FlywayEvent.BEFORE_EACH_MIGRATE
-    def handle(event: FlywayEvent, context: FlywayContext): Unit = lockMaintenance(context.getConnection)
+    def handle(event: FlywayEvent, context: FlywayContext): Unit =
+      Using.resource(context.getConnection.createStatement())(lockMaintenance)
 
-  private def lockMaintenance(connection: Connection): Unit =
+  private def claimWatermark(statement: Statement): Unit =
+    val hasInstanceId = selectBoolean(
+      statement,
+      """select exists (select 1 from information_schema.columns
+         where table_name = '__watermark' and column_name = 'instance_id' and table_schema = current_schema())"""
+    )
+    if hasInstanceId then
+      if !tryLockWatermark(statement) then
+        throw SchemaMigrationNotStartedException("a reset or another process is locking __watermark")
+      statement.execute("update __watermark set instance_id = current_setting('scribe.instance')")
+
+  private val LockNotAvailable = "55P03"
+
+  private def tryLockWatermark(statement: Statement): Boolean =
+    Try(statement.execute("lock table __watermark in row exclusive mode nowait")) match
+      case Success(_)                                                       => true
+      case Failure(ex: SQLException) if ex.getSQLState === LockNotAvailable => false
+      case Failure(ex)                                                      => throw ex
+
+  private def lockMaintenance(statement: Statement): Unit =
+    if !tryLockMaintenance(statement) then
+      throw SchemaMigrationNotStartedException("a prune, reset or another schema migration is in progress")
+
+  private def tryLockMaintenance(statement: Statement): Boolean =
     val key = s"$MaintenanceLockKey, (select oid::int from pg_namespace where nspname = current_schema())"
-    if !selectOne(connection, s"select pg_try_advisory_lock($key)")(_.getBoolean(1)) then
-      throw SchemaMigrationNotStartedException(
-        selectOne(
-          connection,
-          s"""select coalesce(string_agg(pid::text, ', '), 'unknown') from pg_locks
-              where locktype = 'advisory' and classid = $MaintenanceLockKey and objid = (select oid from pg_namespace where nspname = current_schema())
-                and database = (select oid from pg_database where datname = current_database())"""
-        )(_.getString(1))
-      )
+    selectBoolean(statement, s"select pg_try_advisory_lock($key)")
 
-  private def selectOne[A](connection: Connection, query: String)(read: ResultSet => A): A =
-    Using.resource(connection.createStatement()) { statement =>
-      Using.resource(statement.executeQuery(query)) { result =>
-        result.next()
-        read(result)
-      }
-    }
+  private def selectBoolean(statement: Statement, query: String): Boolean =
+    Using.resource(statement.executeQuery(query))(result => result.next() && result.getBoolean(1))
 end DocumentPostgres
 
-final class SchemaMigrationNotStartedException(pids: String)
-    extends Exception(
-      s"Schema migration not started because a prune, reset or another schema migration is in progress (pid $pids)"
-    )
+final class SchemaMigrationNotStartedException(reason: String)
+    extends Exception(s"Schema migration not started because $reason")
