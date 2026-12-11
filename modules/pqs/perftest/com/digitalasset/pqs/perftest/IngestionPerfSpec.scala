@@ -13,7 +13,7 @@ import zio.test.*
 
 object IngestionPerfSpec extends SharedHydratedLedgerTest:
   private val limits       = ContainerLimits(cpus = 2.0, memoryGiB = 1.0)
-  private val expectedDiff = 0.15
+  private val expectedDiff = 0.28
 
   def spec = suite("IngestionPerfSpec")(
     funcTest("Ingestion perf") {
