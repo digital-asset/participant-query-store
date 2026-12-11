@@ -13,12 +13,12 @@ import com.digitalasset.pqs.postgres.backend.*
 import com.digitalasset.transcode.Codec
 import com.digitalasset.transcode.schema.*
 import com.digitalasset.zio.daml.{DamlSchema, JsonCodecs}
+import io.circe.Json
 import io.github.classgraph.ClassGraph
 import org.flywaydb.core.Flyway
 import org.flywaydb.core.api.ResourceProvider
 import org.flywaydb.core.api.resource.LoadableResource
 import org.flywaydb.core.internal.jdbc.DriverDataSource
-import ujson.Value
 import zio.*
 import zio.ZIO.{logDebug, logInfo, logTrace}
 import zio.jdbc.*
@@ -39,7 +39,7 @@ final case class DocumentPostgres(
     poolConfig: PostgresConfig,
     pool: ZConnectionPool,
     schema: SqlSchema,
-    codec: Dictionary[Codec[Value]],
+    codec: Dictionary[Codec[Json]],
     entityPkMap: Map[Identifier, EntityTypePk],
     exercisePkMap: Map[(Identifier, ChoiceName), EntityTypePk],
     implementsPkMap: Map[Identifier, Chunk[EntityTypePk]],
