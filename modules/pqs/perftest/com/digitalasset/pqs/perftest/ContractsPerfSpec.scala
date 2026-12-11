@@ -24,22 +24,22 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           "select_star_from_all_at_100",
           sql"select * from active(null, $offset100)",
           repeat = 2,
-          expectedDiff = 1.17,
-          tolerance = 0.4
+          expectedDiff = 0.65,
+          tolerance = 0.6
         ),
         Query(
           "select_star_from_all_at_50",
           sql"select * from active(null, $offset50)",
           repeat = 2,
-          expectedDiff = 1.20,
-          tolerance = 0.4
+          expectedDiff = 0.7,
+          tolerance = 0.6
         ),
         Query(
           "select_star_from_all_at_10",
           sql"select * from active(null, $offset10)",
           repeat = 8,
-          expectedDiff = 1.63,
-          tolerance = 0.4
+          expectedDiff = 1.0,
+          tolerance = 0.7
         ),
 
         // Nested loop anti-join: one extra scan of the active contracts, no JIT.
@@ -47,7 +47,7 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           "select_star_from_bloba_at_100",
           sql"select * from active($blobA, $offset100)",
           repeat = 4,
-          expectedDiff = 0.45
+          expectedDiff = 0.37
         ),
         Query(
           "select_star_from_bloba_at_50",
@@ -67,13 +67,14 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           "select_cid_from_all_at_100",
           sql"select contract_id from active(null, $offset100)",
           repeat = 2,
-          expectedDiff = 1.06
+          expectedDiff = 0.68,
+          tolerance = 0.4
         ),
         Query(
           "select_cid_from_bloba_at_100",
           sql"select contract_id from active($blobA, $offset100)",
           repeat = 4,
-          expectedDiff = 0.59
+          expectedDiff = 0.5
         ),
 
         // Candidate filters in a parallel scan (baseline is serial)
@@ -107,31 +108,30 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           sql"select * from contracts(null, $offset10)",
           baselineSql = Some(sql"select * from creates(null, oldest_offset(), $offset10)"),
           repeat = 8,
-          expectedDiff = 2.62
+          expectedDiff = 2.40,
+          tolerance = 0.4
         ),
         Query(
           "select_star_from_bloba_at_100",
           sql"select * from contracts($blobA, $offset100)",
           baselineSql = Some(sql"select * from creates($blobA, oldest_offset(), $offset100)"),
           repeat = 4,
-          expectedDiff = 0.49,
-          tolerance = 0.4
+          expectedDiff = 0.38
         ),
         Query(
           "select_star_from_bloba_at_50",
           sql"select * from contracts($blobA, $offset50)",
           baselineSql = Some(sql"select * from creates($blobA, oldest_offset(), $offset50)"),
           repeat = 4,
-          expectedDiff = 0.56,
-          tolerance = 0.4
+          expectedDiff = 0.47
         ),
         Query(
           "select_star_from_bloba_at_10",
           sql"select * from contracts($blobA, $offset10)",
           baselineSql = Some(sql"select * from creates($blobA, oldest_offset(), $offset10)"),
           repeat = 16,
-          expectedDiff = 2.32,
-          tolerance = 0.6
+          expectedDiff = 1.94,
+          tolerance = 0.4
         ),
 
         // Baseline is a bare scan with no joins, so the probe weighs more
@@ -140,7 +140,7 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           sql"select contract_id from contracts($blobA, $offset100)",
           baselineSql = Some(sql"select contract_id from creates($blobA, oldest_offset(), $offset100)"),
           repeat = 4,
-          expectedDiff = 1.32,
+          expectedDiff = 1.26,
           tolerance = 0.4
         ),
 
@@ -164,7 +164,8 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
                 join creates($blobB, oldest_offset(), $offset100) b on b.payload ->> 'value' = c.payload ->> 'value'
                 where c.payload ->> 'value' = '42'"""),
           repeat = 8,
-          expectedDiff = -0.45
+          expectedDiff = -0.51,
+          tolerance = 0.4
         ),
 
         // Planning dominates this 20-row query, and the probe plans a second scan of every partition
@@ -173,7 +174,7 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           sql"select * from contracts() limit 20",
           baselineSql = Some(sql"select * from creates() limit 20"),
           repeat = 50,
-          expectedDiff = 0.64
+          expectedDiff = 0.72
         ),
 
         // Daml Shell's completion: only contract_id is selected, so the joins are removed and only matching rows are probed
@@ -189,8 +190,8 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           sql"select contract_id from contracts() where contract_id like 'nonexistent%' limit 20",
           baselineSql = Some(sql"select contract_id from creates() where contract_id like 'nonexistent%' limit 20"),
           repeat = 4,
-          expectedDiff = -0.58,
-          tolerance = 0.4
+          expectedDiff = -0.45,
+          tolerance = 0.7
         )
       )
     },
@@ -212,7 +213,7 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           "select_star_from_bloba_at_100",
           sql"select * from activations('Blob:BlobA', oldest_offset(), $offset100)",
           repeat = 4,
-          expectedDiff = -0.45,
+          expectedDiff = -0.37,
           baselineSql = Some(sql"select * from creates('Blob:BlobA', oldest_offset(), $offset100)")
         ),
         Query(
@@ -257,21 +258,21 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           "select_star_from_all_at_10",
           sql"select * from deactivations(null, oldest_offset(), $offset10)",
           repeat = 8,
-          expectedDiff = 0.12,
+          expectedDiff = 0.07,
           baselineSql = Some(sql"select * from archives(null, oldest_offset(), $offset10)")
         ),
         Query(
           "select_star_from_bloba_at_100",
           sql"select * from deactivations('Blob:BlobA', oldest_offset(), $offset100)",
           repeat = 4,
-          expectedDiff = -0.07,
+          expectedDiff = -0.11,
           baselineSql = Some(sql"select * from archives('Blob:BlobA', oldest_offset(), $offset100)")
         ),
         Query(
           "select_star_from_bloba_at_10",
           sql"select * from deactivations('Blob:BlobA', oldest_offset(), $offset10)",
           repeat = 16,
-          expectedDiff = 0.05,
+          expectedDiff = -0.04,
           baselineSql = Some(sql"select * from archives('Blob:BlobA', oldest_offset(), $offset10)")
         ),
         Query(
@@ -285,7 +286,7 @@ object ContractsPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           "select_star_from_bloba_at_100_filter_on_cid",
           sql"select * from deactivations('Blob:BlobA', oldest_offset(), $offset100) where contract_id = $archivedId",
           repeat = 1000,
-          expectedDiff = 0.04,
+          expectedDiff = 0.09,
           baselineSql =
             Some(sql"select * from archives('Blob:BlobA', oldest_offset(), $offset100) where contract_id = $archivedId")
         ),

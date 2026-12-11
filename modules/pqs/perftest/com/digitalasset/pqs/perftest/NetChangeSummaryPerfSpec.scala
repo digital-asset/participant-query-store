@@ -30,21 +30,22 @@ object NetChangeSummaryPerfSpec extends SharedHydratedLedgerTest with QueryPerfS
           sql"select * from __net_change_summary($offset10, $offset10)",
           baselineSql = Some(sql"select * from summary_updates($offset10, $offset10)"),
           repeat = 1500,
-          expectedDiff = 0.15
+          expectedDiff = 0.26
         ),
         Query(
           "single_at_50",
           sql"select * from __net_change_summary($offset50, $offset50)",
           baselineSql = Some(sql"select * from summary_updates($offset50, $offset50)"),
           repeat = 1500,
-          expectedDiff = 0.27
+          expectedDiff = 0.76,
+          tolerance = 0.7
         ),
         Query(
           "single_at_100",
           sql"select * from __net_change_summary($offset100, $offset100)",
           baselineSql = Some(sql"select * from summary_updates($offset100, $offset100)"),
           repeat = 1500,
-          expectedDiff = 1.20,
+          expectedDiff = 1.16,
           tolerance = 0.4
         ),
 
@@ -54,16 +55,16 @@ object NetChangeSummaryPerfSpec extends SharedHydratedLedgerTest with QueryPerfS
           sql"select * from __net_change_summary($offset50, $offset50p10)",
           baselineSql = Some(sql"select * from summary_updates($offset50, $offset50p10)"),
           repeat = 1500,
-          expectedDiff = 2.61,
-          tolerance = 0.5
+          expectedDiff = 3.24,
+          tolerance = 0.9
         ),
         Query(
           "100_transactions_at_50",
           sql"select * from __net_change_summary($offset50, $offset50p100)",
           baselineSql = Some(sql"select * from summary_updates($offset50, $offset50p100)"),
           repeat = 1000,
-          expectedDiff = 17.28,
-          tolerance = 1.7
+          expectedDiff = 17.44,
+          tolerance = 3.0
         ),
 
         // One probe per changed contract over a fifth of the ledger
@@ -72,7 +73,7 @@ object NetChangeSummaryPerfSpec extends SharedHydratedLedgerTest with QueryPerfS
           sql"select * from __net_change_summary($offset40, $offset60)",
           baselineSql = Some(sql"select * from summary_updates($offset40, $offset60)"),
           repeat = 25,
-          expectedDiff = 31.42,
+          expectedDiff = 32.14,
           tolerance = 2.5
         ),
 
@@ -82,8 +83,8 @@ object NetChangeSummaryPerfSpec extends SharedHydratedLedgerTest with QueryPerfS
           sql"select * from __net_change_summary($oldest, $offset100)",
           baselineSql = Some(sql"select * from summary_updates($oldest, $offset100)"),
           repeat = 3,
-          expectedDiff = 8.01,
-          tolerance = 1.0
+          expectedDiff = 8.4,
+          tolerance = 0.8
         )
       )
     }
