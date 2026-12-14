@@ -46,7 +46,7 @@ package object millbuild {
 
     // Pulled transitively by azure-identity
     // Force specific version to address vulnerabilities
-    val reactorNetty = "1.3.7"
+    val reactorNetty = "1.4.0"
 
     val openTelemetryAgent = "2.28.1"
     val scalaPB = "0.11.19"
