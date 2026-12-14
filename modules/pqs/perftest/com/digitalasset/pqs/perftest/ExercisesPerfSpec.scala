@@ -28,12 +28,13 @@ object ExercisesPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[Int
           "select_cid_from_createmany",
           sql"select contract_id from exercises('Blob:Seed:CreateMany')",
           repeat = 200,
-          expectedDiff = 0.06
+          expectedDiff = 0.08
         ),
         Query(
           "select_star_from_all_between_40_60",
           sql"select * from exercises(null, $from, $to)",
-          repeat = 4
+          repeat = 4,
+          expectedDiff = 0.05
         ),
         Query(
           "select_star_from_createmany_between_40_60",

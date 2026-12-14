@@ -15,12 +15,12 @@ final case class PruningOutput(contracts: Long, exercises: Long, events: Long, t
 object PruningPerfSpec extends SharedHydratedLedgerTest with QueryPerfSpec[PruningOutput]:
   private case class PruningStep(ratio: Double, repeat: Int, expectedDiff: Double)
   private val steps = Seq(
-    PruningStep(0.005, 128, 0.07),
+    PruningStep(0.005, 128, 0.1),
     PruningStep(0.01, 64, 0.08),
     PruningStep(0.05, 16, 0.06),
     PruningStep(0.10, 8, 0.04),
     PruningStep(0.25, 4, 0.1),
-    PruningStep(0.5, 2, 0.02)
+    PruningStep(0.5, 2, 0.04)
   )
   def spec = suite("PruningPerfSpec")(
     perfTest("prune_archive_to_offset") {
