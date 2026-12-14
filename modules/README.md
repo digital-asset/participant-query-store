@@ -38,8 +38,8 @@ mill -w experiments.ping-pong.run "PingPong:setup"
 Check and reformat:
 
 ```text
-mill __.checkFormat
-mill __.reformat
+mill mill.scalalib.scalafmt.ScalafmtModule/checkFormatAll
+mill mill.scalalib.scalafmt.ScalafmtModule/reformatAll
 ```
 
 ## Functional tests
