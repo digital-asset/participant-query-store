@@ -730,6 +730,7 @@ object DocumentPostgres:
     override def supports(event: FlywayEvent, context: FlywayContext): Boolean =
       event === FlywayEvent.BEFORE_MIGRATE
     def handle(event: FlywayEvent, context: FlywayContext): Unit =
+      // Runs on every start, even with nothing to migrate, so the maintenance lock here would fail restarts during a prune
       Using.resource(context.getConnection.createStatement())(claimWatermark)
 
   private object MaintenanceLock extends BaseCallback:
