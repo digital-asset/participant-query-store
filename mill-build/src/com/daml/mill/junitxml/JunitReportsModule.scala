@@ -19,7 +19,7 @@ trait JunitReportsModule extends TestModule {
       results,
       Task.dest / "results.xml"
     )
-    (msg = msg, results = results)
+    (msg, results)
   }
 
 }
