@@ -8,6 +8,7 @@ import com.digitalasset.canonical.{EventId, NodeId}
 import com.digitalasset.transcode.schema.ChoiceName
 import com.digitalasset.pqs.o11y.traces
 import com.digitalasset.pqs.o11y.traces.{DetachedSpan, given}
+import io.circe.Json
 import io.opentelemetry.api.trace.SpanContext
 import org.apache.commons.text.translate.LookupTranslator
 import org.postgresql.PGConnection
@@ -253,8 +254,8 @@ final class Contract(
     synchronizerId: SynchronizerId,
     signatories: Seq[Party],
     observers: Seq[Party],
-    payload: ujson.Value,
-    contractKey: Option[ujson.Value],
+    payload: Json,
+    contractKey: Option[Json],
     contractKeyHash: Option[Array[Byte]],
     metadata: Option[Array[Byte]],
     acsDelta: Boolean,
@@ -351,8 +352,8 @@ final class Exercise(
     exercisedAt: Long,
     contractId: ContractId,
     choiceName: ChoiceName,
-    argument: ujson.Value,
-    result: ujson.Value,
+    argument: Json,
+    result: Json,
     controllers: Seq[Party],
     lastDescendant: NodeId,
     packagePk: PackagePk,
@@ -521,7 +522,7 @@ private object RowValue:
   given Converter[SynchronizerId]  = value => RowValue(value)
   given Converter[Party]           = value => RowValue(value)
   given Converter[IdPlaceholder]   = value => RowValue(value.id.toString)
-  given Converter[ujson.Value]     = value => RowValue(escaper.translate(value.toString))
+  given Converter[Json]            = value => RowValue(escaper.translate(value.noSpaces))
   given [A]: Converter[(A, A)]     = value => RowValue(s"(\"${value._1}\",\"${value._2}\")")
 
   given Converter[Array[Byte]] =

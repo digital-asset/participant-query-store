@@ -4,6 +4,7 @@
 package com.digitalasset.pqs.postgres.document
 
 import com.digitalasset.canonical.{ContractId, Offset, SynchronizerId}
+import io.circe.Json
 import zio.Chunk
 import zio.test.*
 
@@ -140,7 +141,7 @@ object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
       synchronizerId = sync,
       signatories = Seq.empty,
       observers = Seq.empty,
-      payload = ujson.Obj(),
+      payload = Json.obj(),
       contractKey = None,
       contractKeyHash = None,
       metadata = None,

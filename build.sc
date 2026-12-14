@@ -675,6 +675,7 @@ object `package` extends RootModule { root =>
       L.zio.streams,
       L.semver,
       L.canton.archiveReader,
+      L.transcode.json,
       L.transcode.proto,
       L.transcode.daml,
       L.oslib
