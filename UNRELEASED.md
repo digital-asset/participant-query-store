@@ -17,4 +17,11 @@ This release includes the following SQL migrations:
 
 ### Minor improvements
 
+- Schema migrations no longer make SQL API reads wait for a running prune or reset (#181).
+- `prune_archived_to_offset` (and so the `prune` command), `prune_archived_to_offset_dry_run`, `prune_to_offset` and `reset_to_offset` fail with SQLSTATE 55P03 when one of them or a schema migration is already running in the same schema. Previously a prune waited for a running prune or reset, and a dry run ran alongside any of them (#181).
+- A schema migration, including one that only re-applies functions, views and triggers, fails when a prune, a dry run, `prune_to_offset` or another migration is already running in the same schema. The pipeline retries it, but `datastore postgres-document schema apply` exits with an error, so deployment scripts must retry it (#181).
+- Starting the pipeline or running `datastore postgres-document schema apply` fails while `reset_to_offset` runs, whether or not there is a schema migration to apply. Both used to wait until the reset committed. The pipeline retries the start; `schema apply` exits with an error (#181).
+- Restarting PQS with no schema migration to apply isn't affected by a running prune (#181).
+- The prune and reset functions of earlier releases don't take the new lock, so during the upgrade to this release make sure no prune or reset runs, e.g. suspend the prune CronJob (#181).
+
 ### Helm Chart

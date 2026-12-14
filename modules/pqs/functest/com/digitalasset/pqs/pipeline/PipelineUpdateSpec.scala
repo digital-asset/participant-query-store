@@ -116,7 +116,7 @@ object PipelineUpdateSpec extends SharedLedgerAndPostgresTest:
       And:
         Pqs.attemptPipeline("--pipeline-ledger-stop=Latest")
       Expect:
-        Pqs.stdoutContainsWithin("Executing SQL callback: beforeMigrate", duration = 1.minute)
+        Pqs.stdoutContainsWithin("Executing Java callback: beforeMigrate", duration = 1.minute)
       And:
         // Assert that the pipeline is stuck and has no exit code within 5 seconds
         Pqs.exitCode.timeout(5.seconds).is(None)
