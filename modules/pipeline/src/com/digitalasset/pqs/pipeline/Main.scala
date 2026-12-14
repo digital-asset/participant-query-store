@@ -13,7 +13,7 @@ import com.digitalasset.pqs.health.Health
 import com.digitalasset.pqs.logging.ConsoleLogging
 import com.digitalasset.pqs.pipeline.pipeline.Pipeline
 import com.digitalasset.pqs.postgres.backend
-import com.digitalasset.pqs.postgres.document.{DocumentPostgres, SqlSchema}
+import com.digitalasset.pqs.postgres.document.{DocumentPostgres, SchemaMigrationNotStartedException, SqlSchema}
 import com.digitalasset.pqs.{app, configuration, pipeline}
 import com.digitalasset.transcode.codec.json.JsonCodec
 import com.digitalasset.transcode.schema.Dictionary
@@ -141,6 +141,9 @@ object Main extends ComposableApp:
 
     case ex: UnknownDamlPackageException =>
       Throwable("Recoverable: unknown Daml package detected.", ex)
+
+    case ex: SchemaMigrationNotStartedException =>
+      Throwable("Recoverable: schema migration not started.", ex)
   end isRecoverable
 
   private val nonRecoverableJdbcStates = Set(

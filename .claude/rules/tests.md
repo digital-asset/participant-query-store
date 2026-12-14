@@ -20,6 +20,9 @@ paths:
   several such rows with `hasSameElements`, not an ordered `returns`.
 - Use `retryUntilTimeout` only for state still settling when the step returns, e.g. data written by a
   running `Pqs.pipeline`; after `Pqs.runPipeline`, which waits for PQS to exit, assert directly.
+- Never override `instructionTimeout` in a spec or change its default in `FuncTest`. If a step really
+  needs more than the default 30 seconds, give that step its own timeout (`When(timeout = ...)`,
+  `Expect(timeout = ...)`, `And(timeout = ...)` for a layer), so the slow step is visible in the test.
 - In new code, call named methods with dot syntax (`x.is(y)`), not infix as older specs do; symbolic
   operators such as `===` stay infix.
 - Version gates (`DamlSdk.onlyDamlLfVersion`, `onlyPostgresVersion`, `onlyCantonVersion`) report a
