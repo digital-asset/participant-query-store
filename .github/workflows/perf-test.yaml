@@ -13,7 +13,7 @@ defaults:
 
 jobs:
   perf-test:
-    runs-on: 0.30usd-04cpu-015gb-beta
+    runs-on: 0.27usd-04cpu-015gb
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/nix
