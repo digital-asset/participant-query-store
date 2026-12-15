@@ -45,7 +45,15 @@ object postgres {
       con
     }
     getConn = ZIO.acquireRelease( // acquire
-      acquire.retry(Schedule.stop).flatMap(con => ZIO.attempt(ZConnection(PGRestorableConnection(con))))
+      acquire
+        .retry(Schedule.stop)
+        .flatMap(con =>
+          ZIO.attemptBlocking {
+            val connection = ZConnection(PGRestorableConnection(con))
+            con.commit() // ends the transaction opened by getSchema() in the wrapper's constructor
+            connection
+          }
+        )
     )( // release
       _.close.ignoreLogged
     )
