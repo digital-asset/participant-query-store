@@ -52,8 +52,6 @@ in
 pkgs.mkShell {
   packages = requiredPackages;
   LC_ALL = if stdenv.hostPlatform.isDarwin then "" else "C.UTF-8";
-  # Mill 1.x reads Maven settings.xml mirrors but not their ${env.*} placeholders (CI runners use them); 0.12 ignored them.
-  COURSIER_MAVEN_SETTINGS = "false";
 
   shellHook = ''
     # there is a nix bug that the directory deleted by _nix_shell_clean_tmpdir can be the same as the general $TEMPDIR
