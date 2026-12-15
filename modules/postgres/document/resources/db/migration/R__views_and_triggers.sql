@@ -69,15 +69,13 @@ begin
 end;
 $$ language plpgsql;
 
-drop trigger if exists __update_watermark_trg on __watermark;
-create trigger __update_watermark_trg
+create or replace trigger __update_watermark_trg
     before update of ix
     on __watermark
     for each row
 execute function __update_watermark_fn();
 
-drop trigger if exists __insert_watermark_trg on __watermark;
-create trigger __insert_watermark_trg
+create or replace trigger __insert_watermark_trg
     before insert
     on __watermark
     for each row
