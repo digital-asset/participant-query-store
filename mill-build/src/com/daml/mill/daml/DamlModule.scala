@@ -13,10 +13,10 @@ trait DamlModule extends Module with OfflineSupportModule {
 
   def deps: T[Seq[String]]
   def sources            = Task.Sources("daml")
-  def moduleName: String = millModuleSegments.parts.last
+  def moduleName: String = moduleSegments.parts.last
   def version: T[String] = "0.0.0"
 
-  def damlYaml = T {
+  def damlYaml = Task {
     s"""|override-components:
         |  damlc:
         |    version: ${damlcVersion()}
@@ -33,35 +33,35 @@ trait DamlModule extends Module with OfflineSupportModule {
         |""".stripMargin
   }
 
-  def stage: T[PathRef] = T {
-    val damlDir = T.dest / "daml"
+  def stage: T[PathRef] = Task {
+    val damlDir = Task.dest / "daml"
     sources()
       .filter(_.path.toIO.exists())
       .foreach { source =>
         os.copy(source.path, damlDir, mergeFolders = true, copyAttributes = true, createFolders = true)
       }
-    os.write.over(T.dest / "daml.yaml", damlYaml())
-    PathRef(T.dest)
+    os.write.over(Task.dest / "daml.yaml", damlYaml())
+    PathRef(Task.dest)
   }
 
-  def dar: T[PathRef] = T.persistent {
-    os.copy.over(stage().path, T.dest)
-    val darFile = T.dest / s"$moduleName.dar"
+  def dar: T[PathRef] = Task(persistent = true) {
+    os.copy.over(stage().path, Task.dest)
+    val darFile = Task.dest / s"$moduleName.dar"
     dpmWorker()
-      .env("DAML_PROJECT" -> T.dest.toIO.getCanonicalPath)
+      .env("DAML_PROJECT" -> Task.dest.toIO.getCanonicalPath)
       .run("dpm", "build", "--output", darFile)
     PathRef(darFile)
   }
 
-  override def prepareOffline(all: mainargs.Flag) = T.command {
+  override def prepareOffline(all: mainargs.Flag) = Task.Command {
     dpmWorker()
-    ()
+    Seq.empty[PathRef]
   }
 
-  private def dpmWorker = T.worker {
+  private def dpmWorker = Task.Worker {
     val worker = BackgroundWorker(env = Map("DPM_REGISTRY" -> "europe-docker.pkg.dev/da-images/public-all"))
     os.write.over(
-      T.dest / "daml.yaml",
+      Task.dest / "daml.yaml",
       s"""|override-components:
           |  damlc:
           |    version: ${damlcVersion()}

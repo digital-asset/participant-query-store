@@ -12,7 +12,7 @@ change, and never call a change performance-neutral without numbers.
 
 ## Flyway migrations (`modules/postgres/document/resources/db/migration/`)
 
-- `V###__*.sql` (three digits: `build.sc` derives the schema version from the file name) holds DDL and
+- `V###__*.sql` (three digits: `build.mill` derives the schema version from the file name) holds DDL and
   data fixes only. Functions and procedures live in `R__functions.sql`; views, triggers and trigger
   functions in `R__views_and_triggers.sql`. The migration README's `R__01_…`/`R__50_…` names are stale.
 - Don't edit a `V` file once it is merged: snapshots are published from every merge and Flyway validates

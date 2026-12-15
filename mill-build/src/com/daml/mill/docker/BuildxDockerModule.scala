@@ -4,30 +4,30 @@
 package com.daml.mill.docker
 
 import mill._
-import mill.api.Ctx
+import mill.api.TaskCtx
 import mill.scalalib.JavaModule
 import os.Shellable.IterableShellable
 
 trait BuildxDockerModule extends contrib.docker.DockerModule { outer: JavaModule =>
-  trait BuildxDockerConfig extends DockerConfig {
-    def moduleName: T[String] = T { outer.artifactNameParts().last }
-    def arch: T[String]       = T.input { T.env.getOrElse[String]("MILL_DOCKER_IMAGE_ARCH", "arm64") }
+  trait BuildxDockerConfig extends ClassicDockerConfig {
+    def moduleName: T[String] = Task { outer.artifactNameParts().last }
+    def arch: T[String]       = Task.Input { Task.env.getOrElse[String]("MILL_DOCKER_IMAGE_ARCH", "arm64") }
 
-    private def baseImageCacheBuster: T[(Boolean, Double)] = T.input {
+    private def baseImageCacheBuster: T[(Boolean, Double)] = Task.Uncached {
       val pull = pullBaseImage()
       if (pull) (pull, Math.random()) else (pull, 0d)
     }
 
     // Enhances base module's DockerConfig#build logic to allow building an arbitrary Linux platform image,
     // and export it into a .tar file.
-    def tar = T {
+    def tar = Task {
       useMultiarch()()
-      val dest    = T.dest
+      val dest    = Task.dest
       val asmPath = outer.assembly().path
       os.copy(asmPath, dest / asmPath.last)
       os.write(dest / "Dockerfile", dockerfile())
 
-      val log            = T.log
+      val log            = Task.log
       val (pull, _)      = baseImageCacheBuster()
       val pullLatestBase = IterableShellable(if (pull) Some("--pull") else None)
 
@@ -53,7 +53,7 @@ trait BuildxDockerModule extends contrib.docker.DockerModule { outer: JavaModule
       PathRef(outputFile)
     }
 
-    private def useMultiarch() = T.command {
+    private def useMultiarch() = Task.Command {
       val multiArchName = "multiarch"
       val use = os
         .proc(executable(), "buildx", "use", multiArchName)
@@ -67,5 +67,5 @@ trait BuildxDockerModule extends contrib.docker.DockerModule { outer: JavaModule
     }
   }
 
-  private def toInfo(implicit ctx: Ctx) = os.ProcessOutput.Readlines(ctx.log.info)
+  private def toInfo(implicit ctx: TaskCtx) = os.ProcessOutput.Readlines(ctx.log.info)
 }

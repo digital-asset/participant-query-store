@@ -117,6 +117,7 @@ filetypes = \
     'libsonnet'  : { 'line' : '//' } ,
     'lf'         : { 'line' : '//' } ,
     'lhs'        : { 'line' : '--' } ,
+    'mill'       : { 'line' : '//' } ,
     'proto'      : { 'line' : '//' } ,
     'py'         : { 'line' : '#'  , 'skip' : '#!' } ,
     'rb'         : { 'line' : '#'  } ,

@@ -14,5 +14,5 @@ nix/**              @digital-asset/sdk-tools-admin
 
 ## Build Files
 **/Makefile         @digital-asset/sdk-tools-admin
-**/build.sc         @digital-asset/sdk-tools-admin
+**/build.mill       @digital-asset/sdk-tools-admin
 mill-build/**       @digital-asset/sdk-tools-admin

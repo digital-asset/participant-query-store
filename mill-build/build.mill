@@ -4,16 +4,16 @@
 import coursier.core.Authentication
 import coursier.maven.MavenRepository
 import mill._
-import mill.runner.MillBuildRootModule
+import mill.meta.MillBuildRootModule
 import mill.scalalib._
 
 import scala.util.Try
 
 object `package` extends MillBuildRootModule {
-  override def ivyDeps = T {
-    super.ivyDeps() ++ Agg(
-      ivy"com.lihaoyi::mill-contrib-docker:0.11.11",
-      ivy"com.lihaoyi::mill-contrib-scalapblib:0.12.11"
+  override def mvnDeps = Task {
+    super.mvnDeps() ++ Seq(
+      mvn"com.lihaoyi::mill-contrib-docker:${millVersion()}",
+      mvn"com.lihaoyi::mill-contrib-scalapblib:${millVersion()}"
     )
   }
 }

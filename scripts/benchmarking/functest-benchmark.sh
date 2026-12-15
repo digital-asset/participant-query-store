@@ -156,7 +156,7 @@ cleanup_containers() {
 }
 
 kill_mill() {
-  pkill -9 -f MillServerMain 2>/dev/null || true
+  pkill -9 -f MillDaemonMain 2>/dev/null || true
   sleep 2
 }
 

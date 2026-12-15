@@ -6,7 +6,7 @@ Instructions for AI coding agents working in this repository (Claude Code, GitHu
 
 PQS (Participant Query Store) streams a Canton participant's ledger updates (Ledger API v2 transactions
 and reassignments) into PostgreSQL so users can query ledger state and history with SQL. It is Scala 3.7
-on ZIO 2, built with Mill 0.12 (`build.sc`; every module lives under `modules/`). Query latency and
+on ZIO 2, built with Mill 1.3 (`build.mill`; every module lives under `modules/`). Query latency and
 ingestion throughput on databases with tens of millions of contracts are product requirements, which is
 why most data logic is native PostgreSQL (Flyway migrations, PL/pgSQL functions and triggers) rather
 than Scala.
@@ -36,12 +36,12 @@ exist.
   (CI `check-unreleased`). The PR title becomes the squash-commit title: imperative mood, identifiers in
   backticks. Branches are named `<name>/<description>`.
 - New files need the Apache-2.0 header: `make copyright-update` (`.md` and `.json` are exempt).
-- `build.sc`, `mill-build/**`, Makefiles, `.github/**`, `nix/**` and `.gitignore` are owned by
+- `build.mill`, `mill-build/**`, Makefiles, `.github/**`, `nix/**` and `.gitignore` are owned by
   `@digital-asset/sdk-tools-admin`. Change them only when the task requires it, and say so.
 
 ## Commands
 
-Work inside the nix/direnv shell (`direnv allow`), which provides Mill 0.12.11 on JDK 21, `dpm`, helm
+Work inside the nix/direnv shell (`direnv allow`), which provides Mill 1.3.1 on JDK 21, `dpm`, helm
 and scalafmt. Functional tests need Docker.
 
 | Task | Command |
@@ -50,7 +50,7 @@ and scalafmt. Functional tests need Docker.
 | Format / check as CI does | `mill __.reformat` / `mill __.checkFormat` |
 | Unit tests | `make test` |
 | One unit spec | `mill pipeline.test.testOnly com.digitalasset.pqs.pipeline.pipeline.OffsetValidatorSpec` |
-| Functional tests | `mill pqs.functest.test -t "<label substring>"` (whole suite: `make func-test`) |
+| Functional tests | `mill pqs.functest.testForked -t "<label substring>"` (whole suite: `make func-test`) |
 | Schema snapshot | `make generate-schema-dump` (after any migration change) |
 | Copyright headers | `make copyright-check` / `make copyright-update` |
 | Assembly jar | `make package` |
@@ -62,14 +62,14 @@ second as an argument to the first and skips it without an error.
 Functional tests (`modules/pqs/functest`, framework in `modules/utils/func-test`):
 
 - `-t` matches a substring of the suite or test label, so a single test's label runs just that test.
-  Never put `--` between `test` and `-t`: Mill forwards the --, the argument pairs shift, and the filter is silently ignored, so the whole suite runs.
+  Never put `--` between `testForked` and `-t`: Mill forwards the --, the argument pairs shift, and the filter is silently ignored, so the whole suite runs.
 - Each run first builds the local `pqs-<hash>` Docker image from the ProGuard-shrunk jar. Versions
-  default to `functest.forkEnv` in `build.sc` (Postgres 17, Canton protocol 36, LF 2.4); override them
+  default to `functest.forkEnv` in `build.mill` (Postgres 17, Canton protocol 36, LF 2.4); override them
   with `PQS_POSTGRESVERSION`, `PQS_DAMLSDKVERSION`, `PQS_CANTONVERSION`, `PQS_CANTONPROTOCOLVERSION` and
   `PQS_DAMLLFTARGET`.
 - Parallelism is computed from Docker's CPUs and memory (`FTSpec`); force it with `PQS_FT_POOLS`
   (shared environments run concurrently) and `PQS_FT_LANES` (tests run in parallel within one), e.g.
-  `PQS_FT_POOLS=1 PQS_FT_LANES=2 mill pqs.functest.test -t "<label substring>"`. `perftest` pins both
+  `PQS_FT_POOLS=1 PQS_FT_LANES=2 mill pqs.functest.testForked -t "<label substring>"`. `perftest` pins both
   to 1.
 - A test whose version gate doesn't match is reported as ignored: check that your test actually ran.
 - `PQS_FT_KEEP_TEMP=true` keeps the temp directory; `PQS_FT_CANTON_LOG=true` shows Canton's logs;
@@ -127,7 +127,7 @@ Concepts that span files:
   (`ZLayer.fromFunction(Foo.apply)`, `ZLayer.scoped`), `ZStream` and `Scope`; errors travel in the ZIO
   error channel (mostly `Task`), not as `Either` return values. Don't introduce Ox, Tapir, Magnum,
   PureConfig, MacWire or HikariCP. Build with Mill, never sbt, and don't change compiler flags in
-  `build.sc`.
+  `build.mill`.
 - WartRemover runs as errors in every module, tests included: no `null`, `asInstanceOf`/`isInstanceOf`,
   `Option.get`, partial collection methods (`head`, `last`, ...), `return`, `while`, or `==` on `Any`;
   use `===`/`=/=` from `app-blocks/safe-equals`. Suppress a wart only with

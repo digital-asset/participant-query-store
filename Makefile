@@ -176,15 +176,15 @@ package: ## Package artifacts
 
 .PHONY: test
 test: auth.test ## Unit test all modules
-	mill ${MILL_OPTS} __.test.test
+	mill ${MILL_OPTS} __.test.testForked
 
 .PHONY: func-test
 func-test: ## Run all (expensive) functional tests
-	mill ${MILL_OPTS} -k -j 1 pqs.functest.test
+	mill ${MILL_OPTS} -k -j 1 pqs.functest.testForked
 
 .PHONY: perf-test
 perf-test: ## Run performance tests
-	mill ${MILL_OPTS} -k -j 1 pqs.perftest.test
+	mill ${MILL_OPTS} -k -j 1 pqs.perftest.testForked
 
 .PHONY: consolidate-test-results
 consolidate-test-results: ## Consolidate all test results in one folder

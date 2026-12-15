@@ -27,5 +27,5 @@ paths:
   operators such as `===` stay infix.
 - Version gates (`DamlSdk.onlyDamlLfVersion`, `onlyPostgresVersion`, `onlyCantonVersion`) report a
   non-matching test as ignored, not failed. PR CI runs one fixed combination (`functest.forkEnv` in
-  `build.sc`) and the compatibility matrix only runs after merge, so a gated test may never run before
+  `build.mill`) and the compatibility matrix only runs after merge, so a gated test may never run before
   merge: #93 shipped an upgrade bug that way. Keep at least one ungated test on every critical path.
