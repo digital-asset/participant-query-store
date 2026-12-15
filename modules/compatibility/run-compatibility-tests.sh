@@ -67,7 +67,7 @@ defaults:
 
 jobs:
   build:
-    runs-on: 0.30usd-04cpu-015gb-beta
+    runs-on: 0.27usd-04cpu-015gb
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/nix
@@ -83,7 +83,7 @@ jobs:
   matrix-test:
     name: Matrix Test \${{ matrix.test-number }}
     needs: build
-    runs-on: 0.30usd-04cpu-015gb-beta
+    runs-on: 0.27usd-04cpu-015gb
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -100,7 +100,7 @@ jobs:
     name: Notify on failure
     needs: matrix-test
     if: failure()
-    runs-on: 0.30usd-04cpu-015gb-beta
+    runs-on: 0.27usd-04cpu-015gb
     steps:
       - uses: actions/checkout@v5
       - name: Send slack notification
