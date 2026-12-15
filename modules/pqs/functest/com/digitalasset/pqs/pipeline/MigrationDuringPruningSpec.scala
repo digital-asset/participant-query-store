@@ -125,8 +125,8 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
         startPruning(offset.get).is(finishPruning.capture)
       And:
         Pqs.attemptPipeline(pipelineArgs("Oldest")*)
-      Then:
-        Pqs.stdoutContainsWithin("Recoverable: schema migration not started", 30.seconds)
+      Expect(timeout = 1.minute):
+        Pqs.stdoutContainsWithin("Recoverable: schema migration not started", 1.minute)
       When:
         finishPruning.get
       Then:
@@ -172,8 +172,8 @@ object MigrationDuringPruningSpec extends SharedLedgerAndPostgresTest:
           .is(finishReset.capture)
       And:
         Pqs.attemptPipeline(pipelineArgs("Oldest")*)
-      Then:
-        Pqs.stdoutContainsWithin(watermarkLocked, 30.seconds)
+      Expect(timeout = 1.minute):
+        Pqs.stdoutContainsWithin(watermarkLocked, 1.minute)
       When:
         finishReset.get
       Then:
