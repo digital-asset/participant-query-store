@@ -17,14 +17,14 @@ import scala.util.Try
 class BackgroundWorker private (private val env: Map[String, String], private val workerCtx: TaskCtx) {
   def env(kv: (String, String)): BackgroundWorker = new BackgroundWorker(env + kv, workerCtx)
 
-  def run(args: Shellable*)(implicit taskCtx: TaskCtx): Unit = {
-    val proc = spawn(args)(using taskCtx)
+  def run(args: Shellable*)(using TaskCtx): Unit = {
+    val proc = spawn(args)
     proc.join()
     if (proc.exitCode() != 0) throw new RuntimeException(s"Failed with exit code ${proc.exitCode()}")
   }
 
-  def command(args: Shellable*)(implicit taskCtx: TaskCtx): Result[Unit] = {
-    val proc = spawn(args)(using taskCtx)
+  def command(args: Shellable*)(using TaskCtx): Result[Unit] = {
+    val proc = spawn(args)
     proc.join()
     if (proc.exitCode() == 0) Result.Success(())
     else Result.Failure(s"Failed with exit code ${proc.exitCode()}")
