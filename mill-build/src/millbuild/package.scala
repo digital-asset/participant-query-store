@@ -42,11 +42,11 @@ package object millbuild {
 
     // Pulled transitively by ZIO HTTP and azure-identity
     // Force specific version to address vulnerabilities
-    val netty = "4.2.18.Final"
+    val netty = "4.2.22.Final"
 
     // Pulled transitively by azure-identity
     // Force specific version to address vulnerabilities
-    val reactorNetty = "1.3.7"
+    val reactorNetty = "1.4.0"
 
     val openTelemetryAgent = "2.28.1"
     val scalaPB = "0.11.19"
@@ -204,8 +204,10 @@ package object millbuild {
       val micrometerCore = ivy"io.micrometer:micrometer-core:1.17.1"
     }
 
-    val azureIdentity = ivy"com.azure:azure-identity:1.18.7"
-    val azureIdentityExtensions = ivy"com.azure:azure-identity-extensions:1.2.9"
+    val azureIdentity = ivy"com.azure:azure-identity:1.19.0"
+      .excludeOrg("io.netty")
+      .excludeOrg("io.projectreactor.netty")
+    val azureIdentityExtensions = ivy"com.azure:azure-identity-extensions:1.3.1"
       .excludeOrg("io.netty")
       .excludeOrg("io.projectreactor.netty")
   }
