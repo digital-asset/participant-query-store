@@ -396,7 +396,8 @@ object `package` extends RootModule { root =>
         // bump transitive deps to address vulnerabilities
         L.reactorNetty.core,
         L.reactorNetty.http,
-        L.jackson2.core
+        L.jackson2.core,
+        L.jackson2.databind
       )
 
       override def moduleDeps = Seq(
