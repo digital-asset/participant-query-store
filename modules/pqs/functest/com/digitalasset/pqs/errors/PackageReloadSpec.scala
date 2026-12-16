@@ -92,8 +92,6 @@ object PackageReloadSpec extends SharedLedgerAndPostgresTest:
   private def createPingUpgrade(basePing: DamlSource, interfaces: DamlSource) = DamlSource(
     "Ping" -> """module Ping where
                 |
-                |import Daml.Script
-                |import DA.Functor (void)
                 |import Interfaces
                 |
                 |template Ping
@@ -107,10 +105,6 @@ object PackageReloadSpec extends SharedLedgerAndPostgresTest:
                 |
                 |    interface instance IPingable for Ping where
                 |      view = VPingable with sender = sender
-                |
-                |transact: Party -> Script ()
-                |transact alice = void do
-                |  submit alice $ createCmd Ping with sender = alice, receiver = alice, label = None
                 |""".stripMargin
   ).upgrades(basePing).dependsOn(interfaces)
 
@@ -274,13 +268,10 @@ object PackageReloadSpec extends SharedLedgerAndPostgresTest:
         pingV1Dar.captureFromService
       And:
         Pqs.pipeline(
-          "--health-address=0.0.0.0",
           "--pipeline-datasource=TransactionTreeStream",
           "--pipeline-ledger-start=Oldest",
           "--pipeline-filter-contracts=*"
         )
-      And:
-        responseStatus("/readyz").is(Some(Status.Ok)).retryUntilTimeout
 
       When:
         DamlSdk.deploy(pingUpgrade)

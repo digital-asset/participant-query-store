@@ -283,14 +283,14 @@ final class Contract(
     metadata,
     packagePk,
     creationPackageId,
+    implementationPackagePk,
     signatories,
     observers,
     !acsDelta,
     createdEffectiveAt,
     deactivateEventPk,
     deactivatedAtIx,
-    deactivationType,
-    implementationPackagePk
+    deactivationType
   )
   override def contractLabels: Set[MetricLabel] = metrics.labels(activationType.toString)
   def deactivatedBy(d: DeactivatedContract): Contract =
@@ -336,14 +336,14 @@ object Contract
         "metadata",
         "package_pk",
         "creation_package_id",
+        "implementation_package_pk",
         "signatories",
         "observers",
         "divulged_only",
         "created_effective_at",
         "deactivate_event_pk",
         "deactivated_at_ix",
-        "deactivation_type",
-        "implementation_package_pk"
+        "deactivation_type"
       ),
       insertOrder = 2
     )
