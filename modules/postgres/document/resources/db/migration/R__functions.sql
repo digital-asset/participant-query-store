@@ -141,7 +141,10 @@ select tpe.template_fqn,
        dt.record_time,
        c.deactivation_type,
        c.synchronizer_id,
-       c.tpe_pk
+       c.tpe_pk,
+       ip.name,
+       ip.version,
+       ip.id
 from __contracts c
     left join __contract_tpe tpe on tpe.pk = c.tpe_pk
     left join __transactions at on at.ix = c.activated_at_ix
@@ -149,6 +152,7 @@ from __contracts c
     left join __events ae on ae.pk = c.activate_event_pk
     left join __events de on de.pk = c.deactivate_event_pk
     left join __packages p on c.package_pk = p.pk
+    left join __packages ip on ip.pk = c.implementation_package_pk
 where qname is null or c.tpe_pk = __contract_tpe4name(qname)
 $$ language sql stable
                 parallel safe;
@@ -1177,7 +1181,10 @@ select c.template_fqn,
        c.activation_type,
        c.witnesses,
        r.source_synchronizer_id,
-       c.synchronizer_id
+       c.synchronizer_id,
+       c.implementation_package_name,
+       c.implementation_package_version,
+       c.implementation_package_id
 from __contracts(qname) c
     left join __reassignments r on r.reassign_event_pk = c.activate_event_pk
 where not c.divulged_only
@@ -1193,6 +1200,7 @@ Divulged-only contracts are not returned.
 source_synchronizer_id is NULL for creates and for the assigns recorded by the ACS import.
 synchronizer_id is the target synchronizer for assigns; it is NULL on rows written by PQS 3.7 or older.
 activated_at_record_time is NULL for the rows recorded by the ACS import and on rows written by PQS 3.7 or older.
+implementation_package_name, implementation_package_version and implementation_package_id are NULL on template rows and on rows written by PQS 3.8 or older.
 Raises an error when from_offset is before the pruned offset.$$;
 
 create or replace function summary_creates(
@@ -1425,7 +1433,10 @@ $$
         c.deactivated_at_record_time,
         c.deactivation_type,
         c.synchronizer_id,
-        c.tpe_pk
+        c.tpe_pk,
+        c.implementation_package_name,
+        c.implementation_package_version,
+        c.implementation_package_id
     from __contracts(qname) c
     where (c.deactivation_type is null or c.deactivation_type = 'archive')
         and c.deactivated_at_ix between (select __nearest_ix_ceil(from_offset)) and (select __nearest_ix_floor(to_offset))
@@ -1468,7 +1479,10 @@ select c.template_fqn,
        c.deactivation_type,
        e.witnesses,
        c.synchronizer_id,
-       r.target_synchronizer_id
+       r.target_synchronizer_id,
+       c.implementation_package_name,
+       c.implementation_package_version,
+       c.implementation_package_id
 from __contracts(qname) c
     left join __reassignments r on r.reassign_event_pk = c.deactivate_event_pk
     left join __events e on e.pk = c.deactivate_event_pk
@@ -1486,6 +1500,7 @@ deactivation_type is NULL on rows archived by PQS 3.7 or older.
 target_synchronizer_id is NULL for archives.
 synchronizer_id is the source synchronizer for unassigns; it is NULL when the activation was written by PQS 3.7 or older.
 deactivated_at_record_time is NULL on rows deactivated by PQS 3.7 or older.
+implementation_package_name, implementation_package_version and implementation_package_id are NULL on template rows and on rows written by PQS 3.8 or older.
 Raises an error when from_offset is before the pruned offset.$$;
 
 create or replace function summary_archives(

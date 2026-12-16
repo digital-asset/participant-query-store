@@ -7,7 +7,7 @@ _Write summary of release_
 ## SQL Migration
 
 This release includes the following SQL migrations:
-- [FileName.sql](FileName.sql): _DESCRIPTION_ **[Impact: Instantaneous / ~ 1 min per 1M contracts]**
+- [V054__Add_implementation_package.sql](https://github.com/digital-asset/participant-query-store/blob/main/modules/postgres/document/resources/db/migration/V054__Add_implementation_package.sql): adds the `implementation_package_pk` column to `__contracts` and the `implementation_package_name`, `implementation_package_version` and `implementation_package_id` attributes to the `contract`, `activation` and `deactivation` types. Metadata-only, no table is scanned or rewritten; briefly locks `__contracts` and its partitions. **[Impact: Instantaneous]**
 
 ## What's New
 
