@@ -55,23 +55,27 @@ To backport a PR to a release line, add the label `backport-X.Y` (for example `b
 against `main` before merging it. After the merge, the [backport](.github/workflows/backport.yml) workflow
 cherry-picks the squashed commit onto `release-line-X.Y` and opens a PR titled `[X.Y] <original title>`,
 with the original author as reviewer and `no-release-note` copied if the original had it. Several
-`backport-X.Y` labels give one PR each.
+`backport-X.Y` labels give one PR each. CI on a backport PR starts only after someone with write access clicks
+"Approve workflows to run" on it, because the PR is opened with `GITHUB_TOKEN`.
 
 If the cherry-pick conflicts, the workflow pushes nothing and comments on the original PR with the
-conflicting files and the commands to backport by hand. Other failures are also reported in a comment. To
-retry, or to backport a PR that was merged without the label or came from a fork, run the workflow manually
-with the PR number and the version.
+conflicting files and the commands to backport by hand. Other failures are also reported in a comment, except
+an invalid PR number or version in a manual run. To retry, or to backport a PR that was merged without the
+label or came from a fork, run the workflow manually (Actions > Backport > Run workflow) with the PR number
+and the version.
+
+The repository setting "Allow GitHub Actions to create and approve pull requests" must be enabled.
 
 Known limitations:
-- Conflicts are never resolved automatically.
+- Conflicts are never resolved automatically. PRs that change `UNRELEASED.md` usually conflict, because the
+  file differs between release lines.
 - Only labels present when the PR is merged are read. Use the manual run for later ones.
-- PRs from forks are not backported automatically, because the `pull_request` event gives them no secrets
-  and a read-only token. The run fails without a comment.
+- PRs from forks are not backported automatically, because the `pull_request` event gives them a read-only
+  token. The run fails without a comment.
 - Only squash merges are supported.
-- Backports that change `.github/workflows/` fail unless the token may modify workflows.
-- It needs a `BACKPORT_TOKEN` secret: a fine-grained personal access token with contents and pull-requests
-  write, preferably of a bot account, because its owner becomes the author of the backport PRs and can't
-  approve them.
+- Backports that change `.github/workflows/` fail, because `GITHUB_TOKEN` can't modify workflows.
+- The copied `no-release-note` label doesn't trigger `check-unreleased`. If that check fails on the backport
+  PR, remove the label and add it again.
 - Not supported yet: draft PRs with the conflict committed, auto-merge and AI conflict resolution. The
   [korthout/backport-action](https://github.com/korthout/backport-action) offers the first two. It was not
   used here to avoid a third-party action holding a write token and because the first version only needs

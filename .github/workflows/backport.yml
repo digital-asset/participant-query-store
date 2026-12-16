@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: read
+      contents: write
       pull-requests: write
     strategy:
       fail-fast: false
@@ -80,17 +80,12 @@ jobs:
       REPO: ${{ github.repository }}
       TARGET: release-line-${{ matrix.version }}
       BRANCH: automation/backport-${{ needs.parse.outputs.pr }}-release-line-${{ matrix.version }}
-      # The reads and comments use GITHUB_TOKEN; BACKPORT_TOKEN pushes and opens the PR so that CI runs on it.
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Resolve the source PR and target branch
         id: source
-        env:
-          BACKPORT_TOKEN: ${{ secrets.BACKPORT_TOKEN }}
         run: |
           fail() { echo "$1" > "$RUNNER_TEMP/reason"; echo "::error::$1"; exit 1; }
-          [ -n "$BACKPORT_TOKEN" ] ||
-            fail "the BACKPORT_TOKEN secret is not available (PRs from forks do not get secrets; run this workflow manually)"
           gh api "repos/$REPO/branches/$TARGET" --silent ||
             fail "branch $TARGET could not be read (does it exist?)"
           pr=$(gh api "repos/$REPO/pulls/$PR") || fail "PR #$PR could not be read"
@@ -116,7 +111,6 @@ jobs:
         with:
           ref: ${{ env.TARGET }}
           fetch-depth: 0
-          token: ${{ secrets.BACKPORT_TOKEN }}
 
       - name: Cherry-pick and push
         if: steps.existing.outputs.skip != 'true'
@@ -136,12 +130,10 @@ jobs:
           fi
           # Forced because a failed run can leave the branch behind without a PR.
           git push --force origin "$BRANCH" ||
-            fail "pushing $BRANCH was rejected (the token may lack permission, e.g. to change .github/workflows)"
+            fail "pushing $BRANCH was rejected (the token can't change .github/workflows, and is read-only for a PR from a fork: run this workflow manually)"
 
       - name: Open the backport PR
         if: steps.existing.outputs.skip != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.BACKPORT_TOKEN }}
         run: |
           pr=$(gh api "repos/$REPO/pulls/$PR")
           title=$(jq -r .title <<<"$pr")
