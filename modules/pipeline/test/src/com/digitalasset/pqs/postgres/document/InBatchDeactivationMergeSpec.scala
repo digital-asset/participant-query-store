@@ -17,17 +17,19 @@ object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
       assertMerge(c, d)(expected = c.deactivatedBy(d))
     },
     test("the merged row is the activation's row with the deactivation columns filled in") {
-      val c      = activate(1)
+      val c      = activate(1, implPk = Some(7L))
       val d      = deactivate(3)
-      val fields = (row: String) => row.split('\t').toList.dropRight(1)
+      val fields = (row: String) => row.split('\t').toList
       val result = Model.mergeInBatchDeactivations(Seq(c, d)).map(r => fields(r.row))
+      val deact  = (f: List[String]) => f.dropRight(1).takeRight(3)
+      val rest   = (f: List[String]) => f.dropRight(4) ++ f.takeRight(1)
       assertTrue(
         Contract.copyQuery.endsWith(
           "deactivate_event_pk, deactivated_at_ix, deactivation_type, implementation_package_pk) from stdin"
         ),
-        fields(c.row).takeRight(3) == List("\\N", "\\N", "\\N"),
-        result.map(_.dropRight(3)) == Chunk(fields(c.row).dropRight(3)),
-        result.map(_.takeRight(3)) == Chunk(List(d.deactivateEventPk.id.toString, "3", "archive"))
+        deact(fields(c.row)) == List("\\N", "\\N", "\\N"),
+        result.map(rest) == Chunk(rest(fields(c.row))),
+        result.map(deact) == Chunk(List(d.deactivateEventPk.id.toString, "3", "archive"))
       )
     },
     test("an activation and deactivation in the same transaction are merged") {
@@ -130,7 +132,8 @@ object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
       tpe: EntityTypePk = tpl,
       sync: SynchronizerId = sync1,
       tpeOf: ActivationType = ActivationType.Create,
-      contractId: ContractId = cid
+      contractId: ContractId = cid,
+      implPk: Option[PackagePk] = None
   ) =
     Contract(
       entityType = tpe,
@@ -149,7 +152,7 @@ object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
       acsDelta = true,
       packagePk = 1,
       creationPackageId = None,
-      implementationPackagePk = None,
+      implementationPackagePk = implPk,
       createdEffectiveAt = None,
       deactivateEventPk = None,
       deactivatedAtIx = None,

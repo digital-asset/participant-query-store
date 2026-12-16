@@ -11,7 +11,6 @@ import com.digitalasset.pqs.health.HealthEndpoint.responseStatus
 import com.digitalasset.pqs.services.daml.*
 import com.digitalasset.pqs.services.postgres.*
 import com.digitalasset.pqs.services.pqs.Pqs
-import zio.durationInt
 import zio.http.Status
 import zio.internal.stacktracer.SourceLocation
 
@@ -281,7 +280,7 @@ object PackageReloadSpec extends SharedLedgerAndPostgresTest:
           "--pipeline-filter-contracts=*"
         )
       And:
-        responseStatus("/readyz") `is` Some(Status.Ok) retryUntilTimeout
+        responseStatus("/readyz").is(Some(Status.Ok)).retryUntilTimeout
 
       When:
         DamlSdk.deploy(pingUpgrade)
@@ -297,10 +296,13 @@ object PackageReloadSpec extends SharedLedgerAndPostgresTest:
           .map(_.getTransaction.events(0).getCreated.contractId)
           .is(cId.capture)
       And:
-        Pqs.stdoutContainsPackageReload(s"$v2:Ping:Ping", 30.seconds)
+        Pqs.stdoutContainsPackageReload(s"$v2:Ping:Ping")
       And:
-        Database.creates(Some(ifaceFqn), Seq("creation_package_id", "implementation_package_id")) `returns` Table {
-          v1 | ifaceFqn | "interface" | cId | v1 | v2
-        } retryUntilTimeout
+        Database
+          .creates(Some(ifaceFqn), Seq("creation_package_id", "implementation_package_id"))
+          .returns(Table {
+            v1 | ifaceFqn | "interface" | cId | v1 | v2
+          })
+          .retryUntilTimeout
     }
   )

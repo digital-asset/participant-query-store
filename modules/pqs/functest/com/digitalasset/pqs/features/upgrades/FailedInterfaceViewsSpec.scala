@@ -151,12 +151,6 @@ object FailedInterfaceViewsSpec extends SharedLedgerAndPostgresTest:
       lazy val tokenPkgIdV1 = tokenV1Dar.get.packageId
       lazy val tokenPkgIdV2 = tokenV2Dar.get.packageId
 
-      lazy val (tokenV2Name, tokenV2Version) = tokenV2Dar.get.packageInfo
-        .collectFirst {
-          case (pkgName, pkgVersion, pkgId) if pkgId == tokenPkgIdV2 => (pkgName, pkgVersion)
-        }
-        .getOrElse(sys.error("unavailable"))
-
       val contract1Cid = Capture[String]
       val contract2Cid = Capture[String]
 
@@ -166,9 +160,9 @@ object FailedInterfaceViewsSpec extends SharedLedgerAndPostgresTest:
       val cid2_token_payload   = Capture[String]
 
       lazy val expectedPayloadsTbl = Table {
-        tokenPkgIdV1 | s"${assetV2.name}:InterfacesV2:AssetV2" | "interface" | contract1Cid.capture | cid1_assetV2_payload.capture | tokenV2Name | tokenV2Version | tokenPkgIdV2
+        tokenPkgIdV1 | s"${assetV2.name}:InterfacesV2:AssetV2" | "interface" | contract1Cid.capture | cid1_assetV2_payload.capture | tokenUpgrade.name | tokenUpgrade.version | tokenPkgIdV2
         tokenPkgIdV1 | s"${token.name}:Token:Token" | "template" | contract1Cid.capture | cid1_token_payload.capture | isNull | isNull | isNull
-        tokenPkgIdV2 | s"${assetV2.name}:InterfacesV2:AssetV2" | "interface" | contract2Cid.capture | cid2_assetV2_payload.capture | tokenV2Name | tokenV2Version | tokenPkgIdV2
+        tokenPkgIdV2 | s"${assetV2.name}:InterfacesV2:AssetV2" | "interface" | contract2Cid.capture | cid2_assetV2_payload.capture | tokenUpgrade.name | tokenUpgrade.version | tokenPkgIdV2
         tokenPkgIdV2 | s"${tokenUpgrade.name}:Token:Token" | "template" | contract2Cid.capture | cid2_token_payload.capture | isNull | isNull | isNull
       }
 
