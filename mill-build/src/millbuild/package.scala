@@ -34,7 +34,7 @@ package object millbuild {
 
     // Pulled transitively by azure-identity
     // Force specific version to address vulnerabilities
-    val jackson2 = "2.23.0"
+    val jackson2 = "2.23.1"
 
     // Pulled transitively by STTP okhttp-backend
     // Force specific version to address vulnerabilities
