@@ -1,0 +1,184 @@
+# Copyright (c) 2026, Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Usage and known limitations: "How to backport a change" in RELEASE.md.
+name: Backport
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Number of the merged PR to backport
+        required: true
+      version:
+        description: Release line version to backport to, e.g. 3.8
+        required: true
+
+permissions: {}
+
+jobs:
+  parse:
+    name: Parse backport labels
+    # The label check is a cheap pre-filter; the regex in the step decides which labels count.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true &&
+       contains(join(github.event.pull_request.labels.*.name, ' '), 'backport-'))
+    runs-on: ubuntu-latest
+    outputs:
+      pr: ${{ steps.parse.outputs.pr }}
+      versions: ${{ steps.parse.outputs.versions }}
+    steps:
+      - id: parse
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid PR number '$PR_NUMBER'"
+            exit 1
+          fi
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            labels=$(jq -cn --arg v "backport-$INPUT_VERSION" '[$v]')
+          else
+            labels=$PR_LABELS
+          fi
+          # `capture` yields nothing for labels that do not match, so they are ignored.
+          versions=$(jq -c '[.[] | capture("^backport-(?<v>[0-9]+\\.[0-9]+)$").v] | unique' <<<"$labels")
+          if [ "$versions" = '[]' ]; then
+            if [ "$EVENT_NAME" = workflow_dispatch ]; then
+              echo "::error::'$INPUT_VERSION' is not a version like 3.8"
+              exit 1
+            fi
+            echo "::notice::No backport-X.Y label on PR #$PR_NUMBER"
+          fi
+          echo "pr=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+
+  backport:
+    name: Backport to release-line-${{ matrix.version }}
+    needs: parse
+    if: needs.parse.outputs.versions != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.parse.outputs.versions) }}
+    env:
+      PR: ${{ needs.parse.outputs.pr }}
+      VERSION: ${{ matrix.version }}
+      REPO: ${{ github.repository }}
+      TARGET: release-line-${{ matrix.version }}
+      BRANCH: automation/backport-${{ needs.parse.outputs.pr }}-release-line-${{ matrix.version }}
+      # The reads and comments use GITHUB_TOKEN; BACKPORT_TOKEN pushes and opens the PR so that CI runs on it.
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Resolve the source PR and target branch
+        id: source
+        env:
+          BACKPORT_TOKEN: ${{ secrets.BACKPORT_TOKEN }}
+        run: |
+          fail() { echo "$1" > "$RUNNER_TEMP/reason"; echo "::error::$1"; exit 1; }
+          [ -n "$BACKPORT_TOKEN" ] ||
+            fail "the BACKPORT_TOKEN secret is not available (PRs from forks do not get secrets; run this workflow manually)"
+          gh api "repos/$REPO/branches/$TARGET" --silent ||
+            fail "branch $TARGET could not be read (does it exist?)"
+          pr=$(gh api "repos/$REPO/pulls/$PR") || fail "PR #$PR could not be read"
+          [ "$(jq -r .merged <<<"$pr")" = true ] || fail "PR #$PR is not merged"
+          base=$(jq -r .base.ref <<<"$pr")
+          [ "$base" = main ] || fail "PR #$PR targets $base, not main"
+          sha=$(jq -er .merge_commit_sha <<<"$pr") || fail "PR #$PR has no merge commit"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if already backported
+        id: existing
+        run: |
+          # --head also matches branches of forks, which must not suppress a backport.
+          prs=$(gh pr list --repo "$REPO" --head "$BRANCH" --state all --json number,state,isCrossRepository \
+            --jq '.[] | select(.state != "CLOSED" and (.isCrossRepository | not)) | "#\(.number) (\(.state))"')
+          if [ -n "$prs" ]; then
+            echo "::notice::Already backported to $TARGET in $prs"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.existing.outputs.skip != 'true'
+        with:
+          ref: ${{ env.TARGET }}
+          fetch-depth: 0
+          token: ${{ secrets.BACKPORT_TOKEN }}
+
+      - name: Cherry-pick and push
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          fail() { echo "$1" > "$RUNNER_TEMP/reason"; echo "::error::$1"; exit 1; }
+          git config user.name "DA Automation"
+          git config user.email "support@digitalasset.com"
+          git switch --create "$BRANCH"
+          if ! git cherry-pick -x "$SHA"; then
+            git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts"
+            if [ -s "$RUNNER_TEMP/conflicts" ]; then
+              fail "the cherry-pick conflicts"
+            fi
+            fail "the cherry-pick failed without conflicts, for example because the change is already on $TARGET"
+          fi
+          # Forced because a failed run can leave the branch behind without a PR.
+          git push --force origin "$BRANCH" ||
+            fail "pushing $BRANCH was rejected (the token may lack permission, e.g. to change .github/workflows)"
+
+      - name: Open the backport PR
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BACKPORT_TOKEN }}
+        run: |
+          pr=$(gh api "repos/$REPO/pulls/$PR")
+          title=$(jq -r .title <<<"$pr")
+          author=$(jq -r .user.login <<<"$pr")
+          args=()
+          if jq -e 'any(.labels[]; .name == "no-release-note")' <<<"$pr" > /dev/null; then
+            args+=(--label no-release-note)
+          fi
+          url=$(gh pr create --repo "$REPO" --base "$TARGET" --head "$BRANCH" \
+            --title "[$VERSION] $title" --body "Backport of #$PR." "${args[@]}")
+          echo "::notice::Opened $url"
+          gh api "repos/$REPO/pulls/${url##*/}/requested_reviewers" -f "reviewers[]=$author" --silent ||
+            echo "::warning::Could not request a review from $author"
+
+      - name: Comment on the source PR
+        if: failure()
+        env:
+          SHA: ${{ steps.source.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          reason=$(cat "$RUNNER_TEMP/reason" 2>/dev/null || echo "see the run log")
+          fence='```'
+          {
+            echo "Backport to \`$TARGET\` failed: $reason. [Run log]($RUN_URL)"
+            if [ -s "$RUNNER_TEMP/conflicts" ]; then
+              echo
+              echo "Conflicting files:"
+              while read -r file; do echo "- \`$file\`"; done < "$RUNNER_TEMP/conflicts"
+            fi
+            if [ -n "$SHA" ]; then
+              echo
+              echo "To backport manually:"
+              echo "${fence}bash"
+              echo "git fetch origin"
+              echo "git switch --create \$USER/backport-$PR-$TARGET origin/$TARGET"
+              echo "git cherry-pick -x $SHA"
+              echo "$fence"
+            fi
+          } > "$RUNNER_TEMP/comment.md"
+          gh pr comment "$PR" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md"

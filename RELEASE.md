@@ -42,10 +42,40 @@ git checkout -b release-line-3.5 origin/main
 git push origin -u HEAD
 ```
 
+Create the `backport-X.Y` label for it, see [How to backport a change](#how-to-backport-a-change).
+
 Check every base version passed as argument to `_gen_build_version`, the component tag in [Makefile](Makefile),
 the `daml` and `canton` version in [mill-build/src/deps/package.scala](mill-build/src/millbuild/package.scala).
 They should match the base version of the release.
 If that's not the case, update them as described below.
+
+## How to backport a change
+
+To backport a PR to a release line, add the label `backport-X.Y` (for example `backport-3.8`) to the PR
+against `main` before merging it. After the merge, the [backport](.github/workflows/backport.yml) workflow
+cherry-picks the squashed commit onto `release-line-X.Y` and opens a PR titled `[X.Y] <original title>`,
+with the original author as reviewer and `no-release-note` copied if the original had it. Several
+`backport-X.Y` labels give one PR each.
+
+If the cherry-pick conflicts, the workflow pushes nothing and comments on the original PR with the
+conflicting files and the commands to backport by hand. Other failures are also reported in a comment. To
+retry, or to backport a PR that was merged without the label or came from a fork, run the workflow manually
+with the PR number and the version.
+
+Known limitations:
+- Conflicts are never resolved automatically.
+- Only labels present when the PR is merged are read. Use the manual run for later ones.
+- PRs from forks are not backported automatically, because the `pull_request` event gives them no secrets
+  and a read-only token. The run fails without a comment.
+- Only squash merges are supported.
+- Backports that change `.github/workflows/` fail unless the token may modify workflows.
+- It needs a `BACKPORT_TOKEN` secret: a fine-grained personal access token with contents and pull-requests
+  write, preferably of a bot account, because its owner becomes the author of the backport PRs and can't
+  approve them.
+- Not supported yet: draft PRs with the conflict committed, auto-merge and AI conflict resolution. The
+  [korthout/backport-action](https://github.com/korthout/backport-action) offers the first two. It was not
+  used here to avoid a third-party action holding a write token and because the first version only needs
+  cherry-pick, fail and comment.
 
 ## How to update the base version
 
