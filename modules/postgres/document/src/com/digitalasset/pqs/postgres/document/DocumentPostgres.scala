@@ -485,7 +485,8 @@ final case class DocumentPostgres(
       activationType: ActivationType,
       metrics: MetricsContext
   ): Chunk[Contract] =
-    contract.payloads.map((entityId, value) =>
+    contract.payloads.map { payload =>
+      val canonical.Payload(entityId, value, implementationPackageId) = payload
       Contract(
         entityType = entityPkMap(entityId),
         activateEventPk = eventPk,
@@ -505,14 +506,14 @@ final case class DocumentPostgres(
         acsDelta = contract.acsDelta,
         packagePk = packageMap(contract.representativePackageId),
         creationPackageId = contract.creationPackageId,
-        implementationPackagePk = contract.implementationPackageIds.get(entityId).map(packageMap),
+        implementationPackagePk = implementationPackageId.map(packageMap),
         createdEffectiveAt = contract.createdAt,
         deactivateEventPk = None,
         deactivatedAtIx = None,
         deactivationType = None,
         metrics = metrics
       )
-    )
+    }
 
   private def mkDeactivatedContracts(
       eventPk: IdPlaceholder,

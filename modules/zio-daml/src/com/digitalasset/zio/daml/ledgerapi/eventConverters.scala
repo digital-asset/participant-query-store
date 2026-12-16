@@ -202,16 +202,16 @@ object eventConverters:
         .foreach(evt.interfaceViews)(convertInterfaceView(evt.contractId, _, templateId).map(_.toList))
         .map(_.flatten)
     yield
-      val template = evt.createArguments.map { tmpl => (templateId, tmpl) }
-      val payloads = template.toList ++ interfaces.map(v => v.interfaceId -> v.view)
+      val template = evt.createArguments.map { tmpl => (templateId, tmpl, Option.empty[PackageId]) }
+      val payloads = template.toList ++ interfaces.map(v => (v.interfaceId, v.view, v.implementationPackageId))
       Contract(
         representativePackageId = PackageId(evt.representativePackageId),
         templateId = templateId,
         contractId = ContractId(evt.contractId),
         contractKey = codecs.getTemplateKey(templateId).map(_.toDynamicValue(evt.getContractKey)),
         contractKeyHash = Option.when(!evt.contractKeyHash.isEmpty)(evt.contractKeyHash.toByteArray),
-        payloads = payloads.to(Chunk).map { (id, payload) =>
-          id -> codecs.template(id).toDynamicValue(Value.of(Value.Sum.Record(payload)))
+        payloads = payloads.to(Chunk).map { (id, payload, implementationPackageId) =>
+          Payload(id, codecs.template(id).toDynamicValue(Value.of(Value.Sum.Record(payload))), implementationPackageId)
         },
         signatories = evt.signatories.to(Chunk).map(Party),
         observers = evt.observers.to(Chunk).map(Party),
@@ -221,8 +221,7 @@ object eventConverters:
         // Storage optimization: only store it when it's different.
         // It can be derived from the representative package id, and in the common case it is the same.
         creationPackageId =
-          Option.when(evt.getTemplateId.packageId =/= evt.representativePackageId)(evt.getTemplateId.packageId),
-        implementationPackageIds = interfaces.flatMap(v => v.implementationPackageId.map(v.interfaceId -> _)).toMap
+          Option.when(evt.getTemplateId.packageId =/= evt.representativePackageId)(evt.getTemplateId.packageId)
       )
 
   private case class InterfaceViewData(
