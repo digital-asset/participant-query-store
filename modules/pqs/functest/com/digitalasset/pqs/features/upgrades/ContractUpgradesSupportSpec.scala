@@ -12,7 +12,7 @@ import com.digitalasset.pqs.services.pqs.{Pipeline, Pqs}
 import com.digitalasset.transcode.schema.PackageName
 import zio.jdbc.sqlInterpolator
 import zio.schema.internal.SourceLocation
-import zio.test.Assertion.anything
+import zio.test.Assertion.{anything, isNull}
 
 import scala.language.{implicitConversions, postfixOps}
 
@@ -201,11 +201,11 @@ object ContractUpgradesSupportSpec extends SharedLedgerAndPostgresTest:
         // Read API tests
         // active
         Expect:
-          active() `returns` Table {
-            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId3
-            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId3
-            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId4
-            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId4
+          active(extraColumns = Seq("implementation_package_id")) `returns` Table {
+            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId3 | upgPkgId
+            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId3 | isNull
+            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId4 | upgPkgId
+            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId4 | isNull
           }
         Expect:
           active(Some(s"${ping.name}:Ping:Ping")) `returns` Table {
@@ -214,11 +214,11 @@ object ContractUpgradesSupportSpec extends SharedLedgerAndPostgresTest:
           }
         // archives
         Expect:
-          archives() `returns` Table {
-            pkgId    | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId1
-            pkgId    | s"${ping.name}:Ping:Ping"                 | "template"  | cId1
-            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId2
-            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId2
+          archives(extraColumns = Seq("implementation_package_id")) `returns` Table {
+            pkgId    | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId1 | upgPkgId
+            pkgId    | s"${ping.name}:Ping:Ping"                 | "template"  | cId1 | isNull
+            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId2 | upgPkgId
+            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId2 | isNull
           }
         Expect:
           archives(Some(s"${ping.name}:Ping:Ping")) `returns` Table {
@@ -227,15 +227,15 @@ object ContractUpgradesSupportSpec extends SharedLedgerAndPostgresTest:
           }
         // creates
         Expect:
-          creates() `returns` Table {
-            pkgId    | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId1
-            pkgId    | s"${ping.name}:Ping:Ping"                 | "template"  | cId1
-            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId2
-            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId2
-            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId3
-            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId3
-            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId4
-            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId4
+          creates(extraColumns = Seq("implementation_package_id")) `returns` Table {
+            pkgId    | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId1 | upgPkgId
+            pkgId    | s"${ping.name}:Ping:Ping"                 | "template"  | cId1 | isNull
+            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId2 | upgPkgId
+            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId2 | isNull
+            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId3 | upgPkgId
+            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId3 | isNull
+            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId4 | upgPkgId
+            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId4 | isNull
           }
         Expect:
           creates(Some(s"${ping.name}:Ping:Ping")) `returns` Table {

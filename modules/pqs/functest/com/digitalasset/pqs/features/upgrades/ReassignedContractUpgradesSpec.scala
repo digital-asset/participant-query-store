@@ -130,25 +130,25 @@ object ReassignedContractUpgradesSpec extends SharedMultiSyncLedgerSpec:
         Database
           .activations(
             Some(s"${pingIface.name}:Interfaces:Labelable"),
-            Seq("activation_type", "source_synchronizer_id", "synchronizer_id")
+            Seq("activation_type", "source_synchronizer_id", "synchronizer_id", "implementation_package_id")
           )
           .returns(
             Table {
-              pingV1Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "create" | null | sync1.id
-              pingV2Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "assign" | sync1.id | sync2.id
-              pingV2Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "assign" | sync2.id | sync1.id
+              pingV1Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "create" | null | sync1.id | pingV1Dar.get.packageId
+              pingV2Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "assign" | sync1.id | sync2.id | pingV1Dar.get.packageId
+              pingV2Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "assign" | sync2.id | sync1.id | pingV2Dar.get.packageId
             }
           )
       Expect:
         Database
           .deactivations(
             Some(s"${pingIface.name}:Interfaces:Labelable"),
-            Seq("deactivation_type", "synchronizer_id", "target_synchronizer_id")
+            Seq("deactivation_type", "synchronizer_id", "target_synchronizer_id", "implementation_package_id")
           )
           .returns(
             Table {
-              pingV1Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "unassign" | sync1.id | sync2.id
-              pingV2Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "unassign" | sync2.id | sync1.id
+              pingV1Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "unassign" | sync1.id | sync2.id | pingV1Dar.get.packageId
+              pingV2Dar.get.packageId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | contractId | "unassign" | sync2.id | sync1.id | pingV1Dar.get.packageId
             }
           )
       Expect:

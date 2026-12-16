@@ -10,6 +10,7 @@ import com.digitalasset.pqs.services.postgres.Database.*
 import com.digitalasset.pqs.services.postgres.*
 import com.digitalasset.pqs.services.pqs.Pqs
 import zio.ZIO
+import zio.test.Assertion.isNull
 import com.digitalasset.transcode.schema.packageName
 import scala.language.{implicitConversions, postfixOps}
 
@@ -150,6 +151,12 @@ object FailedInterfaceViewsSpec extends SharedLedgerAndPostgresTest:
       lazy val tokenPkgIdV1 = tokenV1Dar.get.packageId
       lazy val tokenPkgIdV2 = tokenV2Dar.get.packageId
 
+      lazy val (tokenV2Name, tokenV2Version) = tokenV2Dar.get.packageInfo
+        .collectFirst {
+          case (pkgName, pkgVersion, pkgId) if pkgId == tokenPkgIdV2 => (pkgName, pkgVersion)
+        }
+        .getOrElse(sys.error("unavailable"))
+
       val contract1Cid = Capture[String]
       val contract2Cid = Capture[String]
 
@@ -159,10 +166,10 @@ object FailedInterfaceViewsSpec extends SharedLedgerAndPostgresTest:
       val cid2_token_payload   = Capture[String]
 
       lazy val expectedPayloadsTbl = Table {
-        tokenPkgIdV1 | s"${assetV2.name}:InterfacesV2:AssetV2" | "interface" | contract1Cid.capture | cid1_assetV2_payload.capture
-        tokenPkgIdV1 | s"${token.name}:Token:Token" | "template" | contract1Cid.capture | cid1_token_payload.capture
-        tokenPkgIdV2 | s"${assetV2.name}:InterfacesV2:AssetV2" | "interface" | contract2Cid.capture | cid2_assetV2_payload.capture
-        tokenPkgIdV2 | s"${tokenUpgrade.name}:Token:Token" | "template" | contract2Cid.capture | cid2_token_payload.capture
+        tokenPkgIdV1 | s"${assetV2.name}:InterfacesV2:AssetV2" | "interface" | contract1Cid.capture | cid1_assetV2_payload.capture | tokenV2Name | tokenV2Version | tokenPkgIdV2
+        tokenPkgIdV1 | s"${token.name}:Token:Token" | "template" | contract1Cid.capture | cid1_token_payload.capture | isNull | isNull | isNull
+        tokenPkgIdV2 | s"${assetV2.name}:InterfacesV2:AssetV2" | "interface" | contract2Cid.capture | cid2_assetV2_payload.capture | tokenV2Name | tokenV2Version | tokenPkgIdV2
+        tokenPkgIdV2 | s"${tokenUpgrade.name}:Token:Token" | "template" | contract2Cid.capture | cid2_token_payload.capture | isNull | isNull | isNull
       }
 
       if acsStream then
@@ -170,12 +177,16 @@ object FailedInterfaceViewsSpec extends SharedLedgerAndPostgresTest:
         //       Reason for using it: There's no discriminator on which we can order the returned result so that they are stable for ACS-populated events.
         //       More generally this is due to the fact the created_at_ix, the creation offset and record time depend on how the events were ingested
         Expect:
-          active(extraColumns = Seq("payload")).map { tbl =>
+          active(extraColumns =
+            Seq("payload", "implementation_package_name", "implementation_package_version", "implementation_package_id")
+          ).map { tbl =>
             zio.test.assert(tbl.rows.toList)(Table.matchesUnordered(expectedPayloadsTbl))
           }
       else
         Expect:
-          active(extraColumns = Seq("payload")) `returns` expectedPayloadsTbl retryUntilTimeout
+          active(extraColumns =
+            Seq("payload", "implementation_package_name", "implementation_package_version", "implementation_package_id")
+          ) `returns` expectedPayloadsTbl retryUntilTimeout
 
       Expect:
         ZIO.from(cid1_assetV2_payload.get) `is` stringMatching(
