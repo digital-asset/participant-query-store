@@ -216,12 +216,13 @@ object `package` extends RootModule { root =>
       "com.google.protobuf.descriptor.FileOptions$",
       "org.bouncycastle.operator.bc.BcHssLmsContentSignerBuilder$HssSigner",
       "org.bouncycastle.operator.jcajce.JcaContentSignerBuilder",
+      "com.fasterxml.jackson.databind.introspect.AnnotatedClass",
       // Warnings from azure-identity-extensions
       "com.azure.identity.extensions.jdbc.mysql.AzureMysqlAuthenticationPlugin",
       "reactor.core.publisher.**",
       "reactor.core.scheduler.**",
       "com.microsoft.aad.msal4j.**",
-      "com.nimbusds.**"
+      "com.nimbusds.**",
     )
 
     override def proguardOptimize: T[Boolean] = false
