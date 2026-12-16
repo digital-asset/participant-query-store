@@ -3,13 +3,15 @@
 
 package com.digitalasset.pqs.errors
 
+import com.daml.ledger.api.v2.value.*
 import com.digitalasset.pqs.Dars
 import com.digitalasset.pqs.SharedLedgerAndPostgresTest
 import com.digitalasset.pqs.functest.matchers.*
 import com.digitalasset.pqs.health.HealthEndpoint.responseStatus
 import com.digitalasset.pqs.services.daml.*
-import com.digitalasset.pqs.services.postgres.Postgres
+import com.digitalasset.pqs.services.postgres.*
 import com.digitalasset.pqs.services.pqs.Pqs
+import zio.durationInt
 import zio.http.Status
 import zio.internal.stacktracer.SourceLocation
 
@@ -87,6 +89,31 @@ object PackageReloadSpec extends SharedLedgerAndPostgresTest:
                 |  submit alice $ createCmd Pong with sender = alice, receiver = alice, label = Some "upgraded"
                 |""".stripMargin
   ).upgrades(basePong)
+
+  private def createPingUpgrade(basePing: DamlSource, interfaces: DamlSource) = DamlSource(
+    "Ping" -> """module Ping where
+                |
+                |import Daml.Script
+                |import DA.Functor (void)
+                |import Interfaces
+                |
+                |template Ping
+                |  with
+                |    sender: Party
+                |    receiver: Party
+                |    label: Optional Text
+                |  where
+                |    signatory sender
+                |    observer receiver
+                |
+                |    interface instance IPingable for Ping where
+                |      view = VPingable with sender = sender
+                |
+                |transact: Party -> Script ()
+                |transact alice = void do
+                |  submit alice $ createCmd Ping with sender = alice, receiver = alice, label = None
+                |""".stripMargin
+  ).upgrades(basePing).dependsOn(interfaces)
 
   def spec = suite("Package reload")(
     // Earlier, deploying a new package while the pipeline was running caused Pqs
@@ -227,5 +254,53 @@ object PackageReloadSpec extends SharedLedgerAndPostgresTest:
         )
       And:
         Pqs.hasProcessedAtLeastTransactions(3)
+    },
+    funcTest("Discover the implementation package of an interface view uploaded mid-stream") {
+      val alice       = Party("Alice")
+      val interfaces  = createInterfaces
+      val ping        = createPing(interfaces)
+      val pingUpgrade = createPingUpgrade(ping, interfaces)
+
+      val pingV1Dar = Capture[DarFile]
+      val pingV2Dar = Capture[DarFile]
+      val cId       = Capture[String]
+
+      lazy val v1       = pingV1Dar.get.packageId
+      lazy val v2       = pingV2Dar.get.packageId
+      lazy val ifaceFqn = s"${interfaces.name}:Interfaces:IPingable"
+
+      Given:
+        DamlSdk.deploy(ping) ++ DamlSdk.parties(alice) ++ Postgres.database
+      And:
+        pingV1Dar.captureFromService
+      And:
+        Pqs.pipeline(
+          "--health-address=0.0.0.0",
+          "--pipeline-datasource=TransactionTreeStream",
+          "--pipeline-ledger-start=Oldest",
+          "--pipeline-filter-contracts=*"
+        )
+      And:
+        responseStatus("/readyz") `is` Some(Status.Ok) retryUntilTimeout
+
+      When:
+        DamlSdk.deploy(pingUpgrade)
+      And:
+        pingV2Dar.captureFromService
+      Then:
+        val args = Record.defaultInstance
+          .addFields(RecordField("sender", Some(Value(Value.Sum.Party(alice.id)))))
+          .addFields(RecordField("receiver", Some(Value(Value.Sum.Party(alice.id)))))
+        Ledger
+          .create("Ping:Ping", args, alice)
+          .updateService[DarFile](_ => pingV1Dar.get)
+          .map(_.getTransaction.events(0).getCreated.contractId)
+          .is(cId.capture)
+      And:
+        Pqs.stdoutContainsPackageReload(s"$v2:Ping:Ping", 30.seconds)
+      And:
+        Database.creates(Some(ifaceFqn), Seq("creation_package_id", "implementation_package_id")) `returns` Table {
+          v1 | ifaceFqn | "interface" | cId | v1 | v2
+        } retryUntilTimeout
     }
   )
