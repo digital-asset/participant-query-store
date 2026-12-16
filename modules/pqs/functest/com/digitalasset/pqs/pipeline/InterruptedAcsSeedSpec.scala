@@ -136,8 +136,11 @@ object InterruptedAcsSeedSpec extends SharedLedgerAndPostgresTest:
       _    <- ZIO.foreachParDiscard(1 to 6)(_ => Ledger.exercise("Blob:Seed", seed, "CreateMany", createMany, alice))
     yield ()
 
+  // Logged just before the writer cleanup, which a takeover blocks on
   private def startPqs(label: String) =
-    Pqs.attemptPipeline(s"--target-postgres-properties-ApplicationName=pqs-$label")
+    Pqs
+      .attemptPipeline(s"--target-postgres-properties-ApplicationName=pqs-$label")
+      .tap(_.get.blockUntilStdOut(_.contains("Starting pipeline on behalf of")))
 
   private val killPqs = ZIO.serviceWithZIO[Service[Pipeline]](pqs =>
     ZIO
