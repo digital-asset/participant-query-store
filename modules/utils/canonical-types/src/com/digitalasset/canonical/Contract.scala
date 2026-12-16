@@ -20,5 +20,6 @@ final case class Contract(
     createdAt: Option[Instant],
     metadata: Option[Array[Byte]],
     acsDelta: Boolean,
-    creationPackageId: Option[String]
+    creationPackageId: Option[String],
+    implementationPackageIds: Map[Identifier, PackageId]
 )

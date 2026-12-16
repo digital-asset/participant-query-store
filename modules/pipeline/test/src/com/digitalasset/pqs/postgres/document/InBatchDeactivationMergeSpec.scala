@@ -19,10 +19,12 @@ object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
     test("the merged row is the activation's row with the deactivation columns filled in") {
       val c      = activate(1)
       val d      = deactivate(3)
-      val fields = (row: String) => row.split('\t').toList
+      val fields = (row: String) => row.split('\t').toList.dropRight(1)
       val result = Model.mergeInBatchDeactivations(Seq(c, d)).map(r => fields(r.row))
       assertTrue(
-        Contract.copyQuery.endsWith("deactivate_event_pk, deactivated_at_ix, deactivation_type) from stdin"),
+        Contract.copyQuery.endsWith(
+          "deactivate_event_pk, deactivated_at_ix, deactivation_type, implementation_package_pk) from stdin"
+        ),
         fields(c.row).takeRight(3) == List("\\N", "\\N", "\\N"),
         result.map(_.dropRight(3)) == Chunk(fields(c.row).dropRight(3)),
         result.map(_.takeRight(3)) == Chunk(List(d.deactivateEventPk.id.toString, "3", "archive"))
@@ -147,6 +149,7 @@ object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
       acsDelta = true,
       packagePk = 1,
       creationPackageId = None,
+      implementationPackagePk = None,
       createdEffectiveAt = None,
       deactivateEventPk = None,
       deactivatedAtIx = None,

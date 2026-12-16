@@ -260,6 +260,7 @@ final class Contract(
     acsDelta: Boolean,
     packagePk: PackagePk,
     creationPackageId: Option[String],
+    implementationPackagePk: Option[PackagePk],
     createdEffectiveAt: Option[Instant],
     deactivateEventPk: Option[IdPlaceholder],
     deactivatedAtIx: Option[Long],
@@ -288,7 +289,8 @@ final class Contract(
     createdEffectiveAt,
     deactivateEventPk,
     deactivatedAtIx,
-    deactivationType
+    deactivationType,
+    implementationPackagePk
   )
   override def contractLabels: Set[MetricLabel] = metrics.labels(activationType.toString)
   def deactivatedBy(d: DeactivatedContract): Contract =
@@ -309,6 +311,7 @@ final class Contract(
       acsDelta,
       packagePk,
       creationPackageId,
+      implementationPackagePk,
       createdEffectiveAt,
       Some(d.deactivateEventPk),
       Some(d.deactivatedAtIx),
@@ -339,7 +342,8 @@ object Contract
         "created_effective_at",
         "deactivate_event_pk",
         "deactivated_at_ix",
-        "deactivation_type"
+        "deactivation_type",
+        "implementation_package_pk"
       ),
       insertOrder = 2
     )

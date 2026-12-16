@@ -505,6 +505,7 @@ final case class DocumentPostgres(
         acsDelta = contract.acsDelta,
         packagePk = packageMap(contract.representativePackageId),
         creationPackageId = contract.creationPackageId,
+        implementationPackagePk = contract.implementationPackageIds.get(entityId).map(packageMap),
         createdEffectiveAt = contract.createdAt,
         deactivateEventPk = None,
         deactivatedAtIx = None,
