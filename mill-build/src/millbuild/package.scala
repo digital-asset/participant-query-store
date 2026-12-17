@@ -29,11 +29,11 @@ package object millbuild {
 
     // Pulled transitively by Flyway
     // Force specific version to address vulnerabilities
-    val jackson3 = "3.2.4"
+    val jackson3 = "3.3.1"
 
     // Pulled transitively by azure-identity
     // Force specific version to address vulnerabilities
-    val jackson2 = "2.22.4"
+    val jackson2 = "2.23.1"
 
     // Pulled transitively by STTP okhttp-backend
     // Force specific version to address vulnerabilities
@@ -113,6 +113,7 @@ package object millbuild {
 
     object jackson2 {
       val core = mvn"com.fasterxml.jackson.core:jackson-core:${V.jackson2}"
+      val databind = mvn"com.fasterxml.jackson.core:jackson-databind:${V.jackson2}"
     }
 
     object grpc {

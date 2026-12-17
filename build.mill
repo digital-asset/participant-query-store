@@ -215,12 +215,13 @@ object `package` extends Module { root =>
       "com.google.protobuf.descriptor.FileOptions$",
       "org.bouncycastle.operator.bc.BcHssLmsContentSignerBuilder$HssSigner",
       "org.bouncycastle.operator.jcajce.JcaContentSignerBuilder",
+      "com.fasterxml.jackson.databind.introspect.AnnotatedClass",
       // Warnings from azure-identity-extensions
       "com.azure.identity.extensions.jdbc.mysql.AzureMysqlAuthenticationPlugin",
       "reactor.core.publisher.**",
       "reactor.core.scheduler.**",
       "com.microsoft.aad.msal4j.**",
-      "com.nimbusds.**"
+      "com.nimbusds.**",
     )
 
     override def proguardOptimize: T[Boolean] = false
@@ -396,7 +397,8 @@ object `package` extends Module { root =>
         // bump transitive deps to address vulnerabilities
         L.reactorNetty.core,
         L.reactorNetty.http,
-        L.jackson2.core
+        L.jackson2.core,
+        L.jackson2.databind
       )
 
       override def moduleDeps = Seq(
