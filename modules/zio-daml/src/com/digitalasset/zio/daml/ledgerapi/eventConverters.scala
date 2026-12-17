@@ -70,11 +70,13 @@ object eventConverters:
   ]] =
     view match {
       case com.daml.ledger.api.v2.event
-            .InterfaceView(Some(interfaceId), Some(viewStatus), Some(viewValue), packageId)
+            .InterfaceView(Some(interfaceId), Some(viewStatus), Some(viewValue), implementationPackageId)
           if viewStatus.code == Code.OK.value() =>
         for
-          identifier       <- interfaceId.toIdentifier()
-          implementationId <- ZIO.when(packageId.nonEmpty)(templateId.toIdentifier(Some(packageId)).map(_.packageId))
+          identifier <- interfaceId.toIdentifier()
+          implementationId <- ZIO.when(implementationPackageId.nonEmpty)(
+            templateId.toIdentifier(Some(implementationPackageId)).map(_.packageId)
+          )
         yield Some((interfaceId = identifier, view = viewValue, implementationPackageId = implementationId))
       case failedView if failedView.getViewStatus.code != Code.OK.value() =>
         for
@@ -207,7 +209,7 @@ object eventConverters:
         .map(_.flatten)
     yield
       val template = evt.createArguments.map { tmpl => (templateId, tmpl, Option.empty[PackageId]) }
-      val payloads = template.toList ++ interfaces.map(v => (v.interfaceId, v.view, v.implementationPackageId))
+      val payloads = template.toList ++ interfaces.map(_.toTuple)
       Contract(
         representativePackageId = PackageId(evt.representativePackageId),
         templateId = templateId,

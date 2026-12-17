@@ -73,8 +73,8 @@ final class DamlSchema(
       .orElseFail(new UnknownDamlPackageException(packageId, moduleName, entityName))
 
   extension (id: com.daml.ledger.api.v2.value.Identifier)
-    def toIdentifier(representativePackageId: Option[String] = None): IO[Throwable, Identifier] =
-      val effectivePackageId = representativePackageId.getOrElse(id.packageId)
+    def toIdentifier(packageId: Option[String] = None): IO[Throwable, Identifier] =
+      val effectivePackageId = packageId.getOrElse(id.packageId)
       this.toIdentifier(effectivePackageId, id.moduleName, id.entityName)
 
   extension (id: Identifier)
