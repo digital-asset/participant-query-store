@@ -89,25 +89,6 @@ object PackageReloadSpec extends SharedLedgerAndPostgresTest:
                 |""".stripMargin
   ).upgrades(basePong)
 
-  private def createPingUpgrade(basePing: DamlSource, interfaces: DamlSource) = DamlSource(
-    "Ping" -> """module Ping where
-                |
-                |import Interfaces
-                |
-                |template Ping
-                |  with
-                |    sender: Party
-                |    receiver: Party
-                |    label: Optional Text
-                |  where
-                |    signatory sender
-                |    observer receiver
-                |
-                |    interface instance IPingable for Ping where
-                |      view = VPingable with sender = sender
-                |""".stripMargin
-  ).upgrades(basePing).dependsOn(interfaces)
-
   def spec = suite("Package reload")(
     // Earlier, deploying a new package while the pipeline was running caused Pqs
     // to shut down. A fix introduced dynamic package reload: the open subscription
@@ -252,7 +233,7 @@ object PackageReloadSpec extends SharedLedgerAndPostgresTest:
       val alice       = Party("Alice")
       val interfaces  = createInterfaces
       val ping        = createPing(interfaces)
-      val pingUpgrade = createPingUpgrade(ping, interfaces)
+      val pingUpgrade = ping.upgrades(ping)
 
       val pingV1Dar = Capture[DarFile]
       val pingV2Dar = Capture[DarFile]

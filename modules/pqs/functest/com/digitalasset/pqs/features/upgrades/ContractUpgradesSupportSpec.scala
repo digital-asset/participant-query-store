@@ -214,11 +214,13 @@ object ContractUpgradesSupportSpec extends SharedLedgerAndPostgresTest:
           }
         // archives
         Expect:
-          archives(extraColumns = Seq("implementation_package_id")) `returns` Table {
-            pkgId    | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId1 | upgPkgId
-            pkgId    | s"${ping.name}:Ping:Ping"                 | "template"  | cId1 | isNull
-            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId2 | upgPkgId
-            upgPkgId | s"${ping.name}:Ping:Ping"                 | "template"  | cId2 | isNull
+          archives(extraColumns =
+            Seq("implementation_package_name", "implementation_package_version", "implementation_package_id")
+          ) `returns` Table {
+            pkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId1 | pingUpgrade.name | pingUpgrade.version | upgPkgId
+            pkgId | s"${ping.name}:Ping:Ping" | "template" | cId1 | isNull | isNull | isNull
+            upgPkgId | s"${pingIface.name}:Interfaces:Labelable" | "interface" | cId2 | pingUpgrade.name | pingUpgrade.version | upgPkgId
+            upgPkgId | s"${ping.name}:Ping:Ping" | "template" | cId2 | isNull | isNull | isNull
           }
         Expect:
           archives(Some(s"${ping.name}:Ping:Ping")) `returns` Table {
