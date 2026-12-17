@@ -147,6 +147,7 @@ object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
       acsDelta = true,
       packagePk = 1,
       creationPackageId = None,
+      implementationPackagePk = Some(1),
       createdEffectiveAt = None,
       deactivateEventPk = None,
       deactivatedAtIx = None,

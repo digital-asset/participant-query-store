@@ -485,33 +485,35 @@ final case class DocumentPostgres(
       activationType: ActivationType,
       metrics: MetricsContext
   ): Chunk[Contract] =
-    contract.payloads.map((entityId, value) =>
-      Contract(
-        entityType = entityPkMap(entityId),
-        activateEventPk = eventPk,
-        activatedAtIx = txIx,
-        activatedAtRecordTime = recordTime,
-        activationType = activationType,
-        contractId = contract.contractId,
-        synchronizerId = synchronizerId,
-        signatories = contract.signatories,
-        observers = contract.observers,
-        payload = codec.template(entityId).fromDynamicValue(value),
-        // A create yields a row per payload: one for the template, one per interface view. Only a keyed
-        // template has a key codec, so checking templateKey codec drops both contractKey and contractKeyHash.
-        contractKey = codec.getTemplateKey(entityId).zip(contract.contractKey).map(_.fromDynamicValue(_)),
-        contractKeyHash = codec.getTemplateKey(entityId).flatMap(_ => contract.contractKeyHash),
-        metadata = contract.metadata,
-        acsDelta = contract.acsDelta,
-        packagePk = packageMap(contract.representativePackageId),
-        creationPackageId = contract.creationPackageId,
-        createdEffectiveAt = contract.createdAt,
-        deactivateEventPk = None,
-        deactivatedAtIx = None,
-        deactivationType = None,
-        metrics = metrics
-      )
-    )
+    contract.payloads.map {
+      case canonical.Payload(entityId, value, implementationPackageId) =>
+        Contract(
+          entityType = entityPkMap(entityId),
+          activateEventPk = eventPk,
+          activatedAtIx = txIx,
+          activatedAtRecordTime = recordTime,
+          activationType = activationType,
+          contractId = contract.contractId,
+          synchronizerId = synchronizerId,
+          signatories = contract.signatories,
+          observers = contract.observers,
+          payload = codec.template(entityId).fromDynamicValue(value),
+          // A create yields a row per payload: one for the template, one per interface view. Only a keyed
+          // template has a key codec, so checking templateKey codec drops both contractKey and contractKeyHash.
+          contractKey = codec.getTemplateKey(entityId).zip(contract.contractKey).map(_.fromDynamicValue(_)),
+          contractKeyHash = codec.getTemplateKey(entityId).flatMap(_ => contract.contractKeyHash),
+          metadata = contract.metadata,
+          acsDelta = contract.acsDelta,
+          packagePk = packageMap(contract.representativePackageId),
+          creationPackageId = contract.creationPackageId,
+          implementationPackagePk = implementationPackageId.map(packageMap),
+          createdEffectiveAt = contract.createdAt,
+          deactivateEventPk = None,
+          deactivatedAtIx = None,
+          deactivationType = None,
+          metrics = metrics
+        )
+    }
 
   private def mkDeactivatedContracts(
       eventPk: IdPlaceholder,

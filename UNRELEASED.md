@@ -7,7 +7,7 @@ _Write summary of release_
 ## SQL Migration
 
 This release includes the following SQL migrations:
-- [FileName.sql](FileName.sql): _DESCRIPTION_ **[Impact: Instantaneous / ~ 1 min per 1M contracts]**
+- [V054__Add_implementation_package.sql](https://github.com/digital-asset/participant-query-store/blob/main/modules/postgres/document/resources/db/migration/V054__Add_implementation_package.sql): adds the `implementation_package_pk` column to `__contracts` and the `implementation_package_name`, `implementation_package_version` and `implementation_package_id` attributes to the `contract`, `activation` and `deactivation` types. Metadata-only, no table is scanned or rewritten; briefly locks `__contracts` and its partitions. **[Impact: Instantaneous]**
 
 ## What's New
 
@@ -23,5 +23,6 @@ This release includes the following SQL migrations:
 - Starting the pipeline or running `datastore postgres-document schema apply` fails while `reset_to_offset` runs, whether or not there is a schema migration to apply. Both used to wait until the reset committed. The pipeline retries the start; `schema apply` exits with an error (#181).
 - Restarting PQS with no schema migration to apply isn't affected by a running prune (#181).
 - The prune and reset functions of earlier releases don't take the new lock, so during the upgrade to this release make sure no prune or reset runs, e.g. suspend the prune CronJob (#181).
+- `creates`, `archives`, `active`, `contracts`, `lookup_contract`, `activations` and `deactivations` return `implementation_package_name`, `implementation_package_version` and `implementation_package_id`: the package whose interface instance computed an interface row's payload, which can differ from `package_id` after a package upgrade. They are NULL on template rows and on rows written by PQS 3.8 or older (#304).
 
 ### Helm Chart

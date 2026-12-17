@@ -59,13 +59,25 @@ object eventConverters:
 
   private def convertInterfaceView(
       contractId: String,
-      view: com.daml.ledger.api.v2.event.InterfaceView
-  )(using ProtobufCodecs, DamlSchema): Task[Option[(schema.Identifier, com.daml.ledger.api.v2.value.Record)]] =
+      view: com.daml.ledger.api.v2.event.InterfaceView,
+      templateId: com.daml.ledger.api.v2.value.Identifier
+  )(using ProtobufCodecs, DamlSchema): Task[Option[
+    (
+        interfaceId: schema.Identifier,
+        view: com.daml.ledger.api.v2.value.Record,
+        implementationPackageId: Option[PackageId]
+    )
+  ]] =
     view match {
       case com.daml.ledger.api.v2.event
-            .InterfaceView(Some(interfaceId), Some(viewStatus), Some(viewValue), _implementationPackageId)
+            .InterfaceView(Some(interfaceId), Some(viewStatus), Some(viewValue), implementationPackageId)
           if viewStatus.code == Code.OK.value() =>
-        interfaceId.toIdentifier().map(identifier => Some(identifier -> viewValue))
+        for
+          identifier <- interfaceId.toIdentifier()
+          implementationId <- ZIO.when(implementationPackageId.nonEmpty)(
+            templateId.toIdentifier(Some(implementationPackageId)).map(_.packageId)
+          )
+        yield Some((interfaceId = identifier, view = viewValue, implementationPackageId = implementationId))
       case failedView if failedView.getViewStatus.code != Code.OK.value() =>
         for
           prettyInterfaceId <- failedView.getInterfaceId.toIdentifier().map(_.uniqueName)
@@ -193,19 +205,19 @@ object eventConverters:
     for
       templateId <- evt.getTemplateId.toIdentifier(Some(evt.representativePackageId))
       interfaces <- ZIO
-        .foreach(evt.interfaceViews)(convertInterfaceView(evt.contractId, _).map(_.toList))
+        .foreach(evt.interfaceViews)(convertInterfaceView(evt.contractId, _, evt.getTemplateId).map(_.toList))
         .map(_.flatten)
     yield
-      val template = evt.createArguments.map { tmpl => (templateId, tmpl) }
-      val payloads = template.toList ++ interfaces
+      val template = evt.createArguments.map { tmpl => (templateId, tmpl, Option.empty[PackageId]) }
+      val payloads = template.toList ++ interfaces.map(_.toTuple)
       Contract(
         representativePackageId = PackageId(evt.representativePackageId),
         templateId = templateId,
         contractId = ContractId(evt.contractId),
         contractKey = codecs.getTemplateKey(templateId).map(_.toDynamicValue(evt.getContractKey)),
         contractKeyHash = Option.when(!evt.contractKeyHash.isEmpty)(evt.contractKeyHash.toByteArray),
-        payloads = payloads.to(Chunk).map { (id, payload) =>
-          id -> codecs.template(id).toDynamicValue(Value.of(Value.Sum.Record(payload)))
+        payloads = payloads.to(Chunk).map { (id, payload, implementationPackageId) =>
+          Payload(id, codecs.template(id).toDynamicValue(Value.of(Value.Sum.Record(payload))), implementationPackageId)
         },
         signatories = evt.signatories.to(Chunk).map(Party),
         observers = evt.observers.to(Chunk).map(Party),

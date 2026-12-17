@@ -14,7 +14,7 @@ final case class Contract(
     contractId: ContractId,
     contractKey: Option[DynamicValue],
     contractKeyHash: Option[Array[Byte]],
-    payloads: Chunk[(Identifier, DynamicValue)],
+    payloads: Chunk[Payload],
     signatories: Chunk[Party],
     observers: Chunk[Party],
     createdAt: Option[Instant],
@@ -22,3 +22,5 @@ final case class Contract(
     acsDelta: Boolean,
     creationPackageId: Option[String]
 )
+
+final case class Payload(entityId: Identifier, value: DynamicValue, implementationPackageId: Option[PackageId])

@@ -103,7 +103,10 @@ CREATE TYPE public.activation AS (
 	activation_type public.activation_type,
 	witnesses text[],
 	source_synchronizer_id text,
-	synchronizer_id text
+	synchronizer_id text,
+	implementation_package_name text,
+	implementation_package_version text,
+	implementation_package_id text
 );
 
 
@@ -172,7 +175,10 @@ CREATE TYPE public.contract AS (
 	deactivated_at_record_time timestamp with time zone,
 	deactivation_type public.deactivation_type,
 	synchronizer_id text,
-	tpe_pk bigint
+	tpe_pk bigint,
+	implementation_package_name text,
+	implementation_package_version text,
+	implementation_package_id text
 );
 
 
@@ -216,7 +222,10 @@ CREATE TYPE public.deactivation AS (
 	deactivation_type public.deactivation_type,
 	witnesses text[],
 	synchronizer_id text,
-	target_synchronizer_id text
+	target_synchronizer_id text,
+	implementation_package_name text,
+	implementation_package_version text,
+	implementation_package_id text
 );
 
 
@@ -368,7 +377,10 @@ select tpe.template_fqn,
        dt.record_time,
        c.deactivation_type,
        c.synchronizer_id,
-       c.tpe_pk
+       c.tpe_pk,
+       ip.name,
+       ip.version,
+       ip.id
 from __contracts c
     left join __contract_tpe tpe on tpe.pk = c.tpe_pk
     left join __transactions at on at.ix = c.activated_at_ix
@@ -376,6 +388,7 @@ from __contracts c
     left join __events ae on ae.pk = c.activate_event_pk
     left join __events de on de.pk = c.deactivate_event_pk
     left join __packages p on c.package_pk = p.pk
+    left join __packages ip on ip.pk = c.implementation_package_pk
 where qname is null or c.tpe_pk = __contract_tpe4name(qname)
 $$;
 
@@ -1082,7 +1095,10 @@ select c.template_fqn,
        c.activation_type,
        c.witnesses,
        r.source_synchronizer_id,
-       c.synchronizer_id
+       c.synchronizer_id,
+       c.implementation_package_name,
+       c.implementation_package_version,
+       c.implementation_package_id
 from __contracts(qname) c
     left join __reassignments r on r.reassign_event_pk = c.activate_event_pk
 where not c.divulged_only
@@ -1167,7 +1183,10 @@ CREATE FUNCTION public.archives(qname text DEFAULT NULL::text, from_offset bigin
         c.deactivated_at_record_time,
         c.deactivation_type,
         c.synchronizer_id,
-        c.tpe_pk
+        c.tpe_pk,
+        c.implementation_package_name,
+        c.implementation_package_version,
+        c.implementation_package_id
     from __contracts(qname) c
     where (c.deactivation_type is null or c.deactivation_type = 'archive')
         and c.deactivated_at_ix between (select __nearest_ix_ceil(from_offset)) and (select __nearest_ix_floor(to_offset))
@@ -1270,7 +1289,10 @@ select c.template_fqn,
        c.deactivation_type,
        e.witnesses,
        c.synchronizer_id,
-       r.target_synchronizer_id
+       r.target_synchronizer_id,
+       c.implementation_package_name,
+       c.implementation_package_version,
+       c.implementation_package_id
 from __contracts(qname) c
     left join __reassignments r on r.reassign_event_pk = c.deactivate_event_pk
     left join __events e on e.pk = c.deactivate_event_pk
@@ -2144,7 +2166,8 @@ CREATE TABLE public.__contracts (
     activated_at_record_time timestamp with time zone,
     activation_type public.activation_type DEFAULT 'create'::public.activation_type NOT NULL,
     deactivation_type public.deactivation_type,
-    synchronizer_id text
+    synchronizer_id text,
+    implementation_package_pk bigint
 )
 PARTITION BY LIST (tpe_pk);
 
@@ -2176,7 +2199,8 @@ CREATE TABLE public.__contracts_1 (
     activated_at_record_time timestamp with time zone,
     activation_type public.activation_type DEFAULT 'create'::public.activation_type NOT NULL,
     deactivation_type public.deactivation_type,
-    synchronizer_id text
+    synchronizer_id text,
+    implementation_package_pk bigint
 );
 ALTER TABLE ONLY public.__contracts_1 ALTER COLUMN metadata SET STORAGE EXTERNAL;
 
