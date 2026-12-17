@@ -60,18 +60,22 @@ object eventConverters:
   private def convertInterfaceView(
       contractId: String,
       view: com.daml.ledger.api.v2.event.InterfaceView,
-      templateId: schema.Identifier
-  )(using ProtobufCodecs, DamlSchema): Task[Option[InterfaceViewData]] =
+      templateId: com.daml.ledger.api.v2.value.Identifier
+  )(using ProtobufCodecs, DamlSchema): Task[Option[
+    (
+        interfaceId: schema.Identifier,
+        view: com.daml.ledger.api.v2.value.Record,
+        implementationPackageId: Option[PackageId]
+    )
+  ]] =
     view match {
       case com.daml.ledger.api.v2.event
-            .InterfaceView(Some(interfaceId), Some(viewStatus), Some(viewValue), implementationPackageId)
+            .InterfaceView(Some(interfaceId), Some(viewStatus), Some(viewValue), packageId)
           if viewStatus.code == Code.OK.value() =>
         for
-          identifier <- interfaceId.toIdentifier()
-          implementationId <- ZIO.foreach(Option.when(implementationPackageId.nonEmpty)(implementationPackageId))(
-            summon[DamlSchema].toIdentifier(_, templateId.moduleName, templateId.entityName).map(_.packageId)
-          )
-        yield Some(InterfaceViewData(identifier, viewValue, implementationId))
+          identifier       <- interfaceId.toIdentifier()
+          implementationId <- ZIO.when(packageId.nonEmpty)(templateId.toIdentifier(Some(packageId)).map(_.packageId))
+        yield Some((interfaceId = identifier, view = viewValue, implementationPackageId = implementationId))
       case failedView if failedView.getViewStatus.code != Code.OK.value() =>
         for
           prettyInterfaceId <- failedView.getInterfaceId.toIdentifier().map(_.uniqueName)
@@ -199,7 +203,7 @@ object eventConverters:
     for
       templateId <- evt.getTemplateId.toIdentifier(Some(evt.representativePackageId))
       interfaces <- ZIO
-        .foreach(evt.interfaceViews)(convertInterfaceView(evt.contractId, _, templateId).map(_.toList))
+        .foreach(evt.interfaceViews)(convertInterfaceView(evt.contractId, _, evt.getTemplateId).map(_.toList))
         .map(_.flatten)
     yield
       val template = evt.createArguments.map { tmpl => (templateId, tmpl, Option.empty[PackageId]) }
@@ -223,12 +227,6 @@ object eventConverters:
         creationPackageId =
           Option.when(evt.getTemplateId.packageId =/= evt.representativePackageId)(evt.getTemplateId.packageId)
       )
-
-  private case class InterfaceViewData(
-      interfaceId: schema.Identifier,
-      view: com.daml.ledger.api.v2.value.Record,
-      implementationPackageId: Option[PackageId]
-  )
 
   // TODO: Use DecodedCantonError from Canton
   private case class PrintableGrpcStatus(
