@@ -17,7 +17,7 @@ object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
       assertMerge(c, d)(expected = c.deactivatedBy(d))
     },
     test("the merged row is the activation's row with the deactivation columns filled in") {
-      val c      = activate(1, implPk = Some(7L))
+      val c      = activate(1)
       val d      = deactivate(3)
       val fields = (row: String) => row.split('\t').toList
       val result = Model.mergeInBatchDeactivations(Seq(c, d)).map(r => fields(r.row))
@@ -128,8 +128,7 @@ object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
       tpe: EntityTypePk = tpl,
       sync: SynchronizerId = sync1,
       tpeOf: ActivationType = ActivationType.Create,
-      contractId: ContractId = cid,
-      implPk: Option[PackagePk] = None
+      contractId: ContractId = cid
   ) =
     Contract(
       entityType = tpe,
@@ -148,7 +147,7 @@ object InBatchDeactivationMergeSpec extends ZIOSpecDefault:
       acsDelta = true,
       packagePk = 1,
       creationPackageId = None,
-      implementationPackagePk = implPk,
+      implementationPackagePk = Some(1),
       createdEffectiveAt = None,
       deactivateEventPk = None,
       deactivatedAtIx = None,
