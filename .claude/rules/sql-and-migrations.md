@@ -14,7 +14,7 @@ change, and never call a change performance-neutral without numbers.
 
 - `V###__*.sql` (three digits: `build.mill` derives the schema version from the file name) holds DDL and
   data fixes only. Functions and procedures live in `R__functions.sql`; views, triggers and trigger
-  functions in `R__views_and_triggers.sql`. The migration README's `R__01_…`/`R__50_…` names are stale.
+  functions in `R__views_and_triggers.sql`.
 - Don't edit a `V` file once it is merged: snapshots are published from every merge and Flyway validates
   checksums. Editing a merged-but-unreleased file has happened (#268 renumbered V045–V053); treat it as
   an exception and say so in the PR.
@@ -26,6 +26,9 @@ change, and never call a change performance-neutral without numbers.
 - To change a function's result columns, drop it in a `V` file and let `R__` recreate it (V050). To
   delete an object, remove it from `R__` and add the `drop` in a `V` file.
 - The `__initialize_*` routines re-run on every start: keep them idempotent and cheap (V002, V019).
+- Production databases are massive: a migration or startup change must not hold locks across files, redo
+  expensive work after a timeout, or add a way for startup to hang. Before adding a lock, check whether
+  `__watermark` or `__lock_maintenance` already covers the case, and list which operations it would block.
 - Support Postgres 14–18 (the compatibility matrix): no version-specific DDL.
 - Never write `public.` or any schema qualifier: PQS runs in the schema chosen by
   `--target-postgres-schema` (V024; catalog queries filter on `current_schema()`). Don't copy DDL from
@@ -38,9 +41,9 @@ change, and never call a change performance-neutral without numbers.
 - After any migration change run `make generate-schema-dump` and review the `schema-dump.sql` diff as
   the real schema change. SchemaDumpSpec runs on Postgres 17 only and covers fresh installs only.
 - Upgrade bugs only show up when migrating a released schema. `FlywayMigrationSpec` migrates datastores
-  created by released PQS images; its 3.4 and 3.5 cases are LF-gated and never run in PR CI, the 3.6
-  case does. Images up to 3.5 can't decode LF 2.3+ (contract keys), so recreate such state with SQL
-  instead (the V042 case).
+  created by released PQS images; its 3.4 and 3.5 cases are LF-gated and never run in PR CI, the 3.7
+  case does. An old image can't decode newer LF versions: gate a `Pqs34` test to LF 2.2 or older and a
+  `Pqs35` test to LF 2.3, as the existing cases do.
 
 ## Schema and query performance
 
@@ -58,13 +61,11 @@ change, and never call a change performance-neutral without numbers.
   `not divulged_only`: restate that predicate.
 - Wrap per-query values in a scalar subquery so they are evaluated once:
   `life_ix @> (select __nearest_ix_floor(...))` made `active` 10x faster at 1M contracts.
-- Reuse helpers such as `__activated_at_ix(c)` and `__deactivated_at_ix(c)`, but they inline to
-  `coalesce(...)`, which can't use an index on the underlying column: check `explain` wherever the
-  predicate should be an index condition.
-- The perf-test dumps come from one party on one synchronizer using a few templates, so they hide
-  costs that grow with the partition count, reassignments or a large active set. Don't force custom
-  plans: planning over hundreds of partitions costs ~20 ms per call, and the plan can switch to a
-  full-table anti-join.
+- A performance trick must earn its complexity: name the data you measured it on, and keep the simpler SQL if
+  the gain is small.
+- The perf-test dumps hide costs that grow with the partition count, reassignments or a large active set.
+- Don't force custom plans: planning over hundreds of partitions costs ~20 ms per call, and the plan can
+  switch to a full-table anti-join.
 - No foreign keys between fact tables and no cascading deletes; prune, reset and cleanup delete
   explicitly (V020, V023). A new table holding an `ix` or event pk must be added to
   `__delete_transactions_after`/`_before`, `prune_archived_to_offset` (and `_dry_run`),

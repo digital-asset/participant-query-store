@@ -86,3 +86,10 @@ make idea
 * Install the [direnv](https://marketplace.visualstudio.com/items?itemName=Rubymaniac.vscode-direnv) extension
 * Open the repository folder in VSCode (File -> Open Folder...)
 * Accept Metals' invitation to import the build 
+
+## Configure Metals MCP for Claude Code
+
+* Install Coursier (`brew install coursier/formulas/coursier && cs setup` on macOS), then run `cs install metals-mcp`: it must be on `PATH`
+* Run `make bsp` once
+* Start Claude Code from the repository root inside the direnv shell: Metals runs Mill with that shell's `JAVA_HOME`
+* If the server fails on a cold build, run `mill __.compile` and reconnect with `/mcp`

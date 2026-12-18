@@ -19,5 +19,6 @@ paths:
   the CLI subcommands.
 - The shipped jar is ProGuard-shrunk, and functests run that jar: a new dependency or reflective access
   may need `proguardKeep`/`proguardIgnore` in `build.mill`.
+- To see which dependency versions PQS ships, run `mill show pqs.resolvedRunMvnDeps`.
 - zio-jdbc 0.1.2 decodes a NULL `Long` as 0, inside `Option[Long]` too: select nullable numbers as
   `::text`, or compare them in SQL.
