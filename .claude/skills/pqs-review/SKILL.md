@@ -57,7 +57,8 @@ and `.claude/rules/`.
   - Do the new or changed tests check the behaviour the intent promises, through the real data path?
   - Is changed behaviour left untested?
   - Is every added test and assertion needed, or is some of it duplicated or verbose?
-  - Do they follow `tests.md` and the neighbouring specs?
+  - Do they follow `tests.md` and the neighbouring specs? For each new helper, name the existing one that does
+    the same, or say there is none.
   - Will a version gate stop them running in PR CI?
   - End with the line `specs: <fully qualified class, …>`, listing the functest specs that exercise the change.
 - **Performance**

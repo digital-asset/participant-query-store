@@ -19,19 +19,19 @@ PostgreSQL is fully compatible with this split and does not require deeper layer
 
 ## Adding a new function, trigger or procedure
 
-1. Edit `R__01_functions_triggers.sql`.
+1. Edit `R__functions.sql`, or `R__views_and_triggers.sql` for a trigger or its function.
 2. If the function needs DDL changes (new column, type change), create a new `V__` migration for the DDL.
 3. The `R__` file will be re-applied automatically on next Flyway run if its checksum changed.
 
 ## Adding a new view
 
-Follow the same steps as adding a new function (above), but edit `R__50_views.sql`.
+Follow the same steps as adding a new function (above), but edit `R__views_and_triggers.sql`.
 
 ## Deleting a function, procedure, or view
 
 1. Remove the object definition from the relevant repeatable file:
-	- `R__01_functions_triggers.sql` for functions/procedures/triggers.
-	- `R__50_views.sql` for views.
+	- `R__functions.sql` for functions and procedures.
+	- `R__views_and_triggers.sql` for views, triggers and trigger functions.
 2. Add a new versioned `V__` migration with the matching drop statement:
 	- `DROP FUNCTION ...`
 	- `DROP PROCEDURE ...`

@@ -18,8 +18,11 @@ PRs that look like unreviewed AI output: padded, plausible but wrong, or referri
 exist.
 
 - Make the smallest change that does the job: one logical change per PR, no drive-by refactors or
-  speculative additions. Be ready to explain why every changed line exists, and say what you are unsure
-  of when you hand work back.
+  speculative additions. When the design changes, remove what only the old one needed. Be ready to explain
+  why every changed line exists.
+- Before writing code, find the closest existing function, spec or helper and follow its shape and naming.
+  Add a new helper, type, lock or setting only if nothing existing fits.
+- When you hand work back, say what you ran, what you only read in the code, and what you are unsure of.
 - A comment states only what the code can't, in one line. Reasoning and trade-offs go in the PR
   description.
 - Every change needs an automated test (CONTRIBUTING.md).
@@ -62,15 +65,13 @@ second as an argument to the first and skips it without an error.
 Functional tests (`modules/pqs/functest`, framework in `modules/utils/func-test`):
 
 - `-t` matches a substring of the suite or test label, so a single test's label runs just that test.
-  Never put `--` between `testForked` and `-t`: Mill forwards the --, the argument pairs shift, and the filter is silently ignored, so the whole suite runs.
+  Never put `--` before `-t`: the filter is silently ignored and the whole suite runs.
 - Each run first builds the local `pqs-<hash>` Docker image from the ProGuard-shrunk jar. Versions
-  default to `functest.forkEnv` in `build.mill` (Postgres 17, Canton protocol 36, LF 2.4); override them
-  with `PQS_POSTGRESVERSION`, `PQS_DAMLSDKVERSION`, `PQS_CANTONVERSION`, `PQS_CANTONPROTOCOLVERSION` and
-  `PQS_DAMLLFTARGET`.
+  default to `functest.forkEnv` in `build.mill`; override them with `PQS_POSTGRESVERSION`,
+  `PQS_DAMLSDKVERSION`, `PQS_CANTONVERSION`, `PQS_CANTONPROTOCOLVERSION` and `PQS_DAMLLFTARGET`.
 - Parallelism is computed from Docker's CPUs and memory (`FTSpec`); force it with `PQS_FT_POOLS`
-  (shared environments run concurrently) and `PQS_FT_LANES` (tests run in parallel within one), e.g.
-  `PQS_FT_POOLS=1 PQS_FT_LANES=2 mill pqs.functest.testForked -t "<label substring>"`. `perftest` pins both
-  to 1.
+  (shared environments run concurrently) and `PQS_FT_LANES` (tests run in parallel within one).
+  `perftest` pins both to 1.
 - A test whose version gate doesn't match is reported as ignored: check that your test actually ran.
 - `PQS_FT_KEEP_TEMP=true` keeps the temp directory; `PQS_FT_CANTON_LOG=true` shows Canton's logs;
   `PQS_FT_SHOW_LOGS=true` prints test logs as they happen instead of only for failed tests (always the
@@ -87,7 +88,8 @@ Ingestion, with a single writer per database:
    on every retry. `isRecoverable` in `pipeline/Main.scala` decides which failures are retried.
 2. `UpdateService` (`modules/zio-daml`) opens one Ledger API v2 `GetUpdates` stream with transactions and
    reassignments. `--pipeline-datasource=TransactionStream` gets creates and archives;
-   `TransactionTreeStream` gets ledger effects, including exercises. The gRPC stubs are generated in
+   `TransactionTreeStream` gets ledger effects, including exercises, and reports an archive only as a
+   consuming exercise (an `exercise` row in `__events`, never `archive`). The gRPC stubs are generated in
    `ledger-api-zio` (ScalaPB with a custom ZIO plugin, no warts or scalafmt).
 3. `Pipeline.run` validates offsets, deletes rows above the last watermark (crash cleanup), seeds an
    empty database that starts after genesis from the active contract set at the start offset, then
@@ -105,21 +107,21 @@ Ingestion, with a single writer per database:
 Concepts that span files:
 
 - `offset` is the sparse ledger offset; `ix` is PQS's gap-free ordinal, used by every row reference
-  (`created_at_ix`, ...). Readers only see data up to the watermark.
+  (`activated_at_ix`, ...). Readers only see data up to the watermark.
 - `__contracts`, `__exercises` and `__reassignments` are LIST-partitioned per template or choice. The
   partitions are created at startup from the Daml packages (`__initialize_*`, `SqlSchema.scala`).
-- Since multi-sync (3.7) a contract can have several `__contracts` rows (each create or assign starts
-  one), and "deactivated" means archived or unassigned.
+- Since multi-sync (3.8) a contract can have several `__contracts` rows (each create or assign starts
+  one), and "deactivated" means archived or unassigned. Each create or assign also writes one row per
+  interface view, under the interface's `tpe_pk`.
 - Single writer: event pks are allocated from `max(pk)+1`, and `__watermark.instance_id` must match the
   per-connection setting `scribe.instance`.
 - CLI: `pqs pipeline ledger postgres-document ...`, `pqs datastore postgres-document schema apply|show`
   and `... prune`. Options are read from CLI arguments, then system properties, then `PQS_*` environment
   variables, then HOCON (`--config`). Changing an option changes the help snapshots in
   `NavigationHelpSpec` and the functest `HelpSpec`.
-- Also: `app-blocks/*` (CLI tree, zio-config, logging, o11y, `safe-equals`), `auth` (OAuth or static
-  token), `charts/` (Helm), `dashboards/` (Grafonnet; `lib-shared/` and the tooling files come from a
-  copier template, so edit `lib/` and `dashboards/` only). `.github/workflows/matrix-compatibility-test.yml`
-  is generated from `modules/compatibility/parameters.csv` (`make render-matrix-workflow`).
+- Generated or templated: in `dashboards/` edit only `lib/` and `dashboards/` (the rest comes from a copier
+  template); `.github/workflows/matrix-compatibility-test.yml` comes from
+  `modules/compatibility/parameters.csv` (`make render-matrix-workflow`).
 
 ## Scala tooling and conventions
 
@@ -143,18 +145,8 @@ Concepts that span files:
 - User-facing text (CLI output, SQL `raise` messages, log lines) reuses the wording of neighbouring
   messages.
 
-## SQL and performance
-
-Read `.claude/rules/sql-and-migrations.md` before writing SQL anywhere. The essentials:
-
-- `V###__` migrations hold DDL and data fixes only and never change once merged. Functions, procedures,
-  views and triggers live in the two `R__` files. `V` files run against the previous release's `R__`
-  objects. After any change, run `make generate-schema-dump` and add an `UNRELEASED.md` "SQL Migration"
-  line with an **[Impact: ...]** estimate.
-- Queries on the partitioned tables must let the planner prune partitions and use an index.
-
 ## Guidelines from review
 
-`.claude/rules/` holds project-specific rules learned from past incidents and code review. Read `pull-requests.md` before preparing a PR, and the others before editing the files named
-in their `paths:` frontmatter: `scala.md` (Scala), `tests.md` (tests), `sql-and-migrations.md`
-(`modules/postgres/**`, SQL), `perf-tests.md` (`modules/pqs/perftest/**`).
+`.claude/rules/` holds rules learned from past incidents and code review. Read `sql-and-migrations.md` before
+writing SQL anywhere, `pull-requests.md` before preparing a PR, and the others before editing files that match
+their `paths:` frontmatter.
