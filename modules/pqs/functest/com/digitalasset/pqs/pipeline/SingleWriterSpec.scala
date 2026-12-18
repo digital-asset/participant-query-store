@@ -86,7 +86,7 @@ object SingleWriterSpec extends SharedLedgerAndPostgresTest:
       And:
         sameAsReference(archivedContracts)
       And:
-        activeContracts.is(ledger.get.activeContractIds)
+        activeContracts.is(hasSameElements(ledger.get.activeContractIds))
       And:
         // We know the order of the first 3 writers and the last writer (the survivor),
         // but we do not know whether the loser committed anything.
@@ -104,6 +104,36 @@ object SingleWriterSpec extends SharedLedgerAndPostgresTest:
         advancesByDeposedWriters.is(isEmpty)
       And:
         watermarkPositions.is(strictlyIncreasing)
+    },
+    funcTest("a batch the replaced writer commits after a takeover does not duplicate contracts") {
+      val alice              = Party("Alice")
+      val a                  = Capture[Instance]
+      val b                  = Capture[Instance]
+      val contract           = Capture[String]
+      val unblockEventWrites = Capture[UIO[Unit]]
+
+      Given:
+        DamlSdk.deploy(Dars.pingPong) ++ DamlSdk.parties(alice) ++ Postgres.database
+      And:
+        startPqs("a", CliStartOffset.Latest).is(a.capture)
+      When:
+        waitUntilStarted(a.get)
+      Then:
+        blockEventWrites.is(unblockEventWrites.capture)
+      And:
+        createContract(alice).is(contract.capture)
+      Then:
+        appsWaitingOnEvents.is(contains("pqs-a")).retryUntilTimeout(asyncProcessingTimeout)
+      And:
+        startPqs("b", CliStartOffset.Oldest).is(b.capture)
+      Then:
+        appsWaitingOnTransaction.is(contains("pqs-b")).retryUntilTimeout(asyncProcessingTimeout)
+      When:
+        unblockEventWrites.get
+      Then:
+        Pqs.stdoutContainsWithin("__transactions_pkey", 30.seconds).provideEnvironment(ZEnvironment(b.get.svc))
+      And:
+        activeContracts.is(Chunk(contract.get)).retryUntilTimeout(asyncProcessingTimeout)
     }
   )
 
@@ -149,18 +179,15 @@ object SingleWriterSpec extends SharedLedgerAndPostgresTest:
   ): ZIO[LedgerEnv, Throwable, Unit] =
     ZIO.unlessZIODiscard(stop.isDone)(
       for
-        cid <- createContract(alice, activeContractIds)
+        cid <- createContract(alice).tap(cid => activeContractIds.update(_ + cid))
         _   <- ZIO.foreachDiscard(own.dropRight(2))(archive(alice, activeContractIds))
         _   <- trafficWorker(alice, activeContractIds, stop, own.takeRight(2) :+ cid)
       yield ()
     )
 
-  private def createContract(alice: Party, activeContractIds: Ref[Set[String]]): ZIO[LedgerEnv, Throwable, String] =
+  private def createContract(alice: Party): ZIO[LedgerEnv, Throwable, String] =
     val args = Record.defaultInstance.addFields(RecordField("sender", Some(Value(Value.Sum.Party(alice.id)))))
-    Ledger
-      .create("PingPong:Ping", args, alice)
-      .map(_.getTransaction.events(0).getCreated.contractId)
-      .tap(cid => activeContractIds.update(_ + cid))
+    Ledger.create("PingPong:Ping", args, alice).map(_.getTransaction.events(0).getCreated.contractId)
 
   private def archive(alice: Party, activeContractIds: Ref[Set[String]])(cid: String): ZIO[LedgerEnv, Throwable, Long] =
     Ledger.archive("PingPong:Ping", cid, alice).map(_.getTransaction.offset) <* activeContractIds.update(_ - cid)
@@ -201,6 +228,8 @@ object SingleWriterSpec extends SharedLedgerAndPostgresTest:
 
   private val blockWatermarkUpdates =
     Database.holdLock(sql"select 1 from __watermark for update".query[Int].selectAll)
+
+  private val blockEventWrites = Database.holdLock(sql"lock table __events in exclusive mode".execute)
 
   // Records each claim of the writer slot and each watermark advance with the app that made it
   private val startRecordingWriters: ZIO[Database, Throwable, Unit] =
@@ -243,14 +272,17 @@ object SingleWriterSpec extends SharedLedgerAndPostgresTest:
   private def statusAfter(pqs: Instance, hold: Duration): Task[Option[ExitCode]] =
     pqs.svc.exitCode.timeout(hold)
 
-  // Waiters for a locked row queue on its tuple lock: the first holds it while waiting, the rest wait for it.
+  // Waiters for a locked row queue on its tuple lock: the first holds it while waiting, the rest wait for it
+  private val appsWaitingOnWatermark = appsWaitingOn(sql"l.locktype = 'tuple' and l.relation = '__watermark'::regclass")
+  private val appsWaitingOnEvents    = appsWaitingOn(sql"not l.granted and l.relation = '__events'::regclass")
+  private val appsWaitingOnTransaction = appsWaitingOn(sql"not l.granted and l.locktype = 'transactionid'")
+
   // pg_stat_activity is server-wide, so queries on it filter by database
-  private val appsWaitingOnWatermark: ZIO[Database, Throwable, Set[String]] =
+  private def appsWaitingOn(lock: SqlFragment): ZIO[Database, Throwable, Set[String]] =
     Database
-      .query(
-        sql"""select distinct a.application_name from pg_stat_activity a join pg_locks l on l.pid = a.pid
-              where a.datname = current_database() and a.wait_event_type = 'Lock'
-                and l.locktype = 'tuple' and l.relation = '__watermark'::regclass""".query[String].selectAll
+      .getAll[String](
+        sql"""select a.application_name from pg_stat_activity a join pg_locks l on l.pid = a.pid
+              where a.datname = current_database() and a.wait_event_type = 'Lock' and """ ++ lock
       )
       .map(_.toSet)
 
@@ -286,8 +318,8 @@ object SingleWriterSpec extends SharedLedgerAndPostgresTest:
   private val lastProcessedOffset: ZIO[Database, Throwable, Option[Long]] =
     Database.query(sql"""select "offset" from latest_checkpoint()""".query[Long].selectOne)
 
-  private val activeContracts: ZIO[Database, Throwable, Set[String]] =
-    Database.query(sql"select contract_id from active($pingFqn)".query[String].selectAll).map(_.toSet)
+  private val activeContracts: ZIO[Database, Throwable, Chunk[String]] =
+    Database.getAll[String](sql"select contract_id from active($pingFqn)")
 
   // Compared through the read API, so changes to PQS tables need no changes here
   private val createdContracts: ZIO[Database, Throwable, Table] =

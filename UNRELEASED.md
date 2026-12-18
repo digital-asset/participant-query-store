@@ -15,6 +15,8 @@ This release includes the following SQL migrations:
 
 ### Bug fixes
 
+- PQS recovers when the initial ACS import is interrupted, by a restart, a recoverable error or another instance taking over: it discards the partial import and imports again.
+
 ### Minor improvements
 
 - Schema migrations no longer make SQL API reads wait for a running prune or reset (#181).
