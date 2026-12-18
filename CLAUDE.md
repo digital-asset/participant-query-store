@@ -9,4 +9,4 @@
 - Prefer the `metals` MCP server (`.mcp.json`) to grepping or guessing, for compiling and for looking up
   symbols in the code and its dependencies. Module names are Mill's (`postgres.document`, `pqs.functest`).
   "No modules found" in the first ~30 s means the build is still importing: retry. If the server isn't
-  connected, use the `mill` commands above (setup: `ENGINEER_SETUP.md`).
+  connected, use the `mill` commands above.
