@@ -2379,6 +2379,17 @@ CREATE TABLE public.__reassignments_1 (
 
 
 --
+-- Name: __synchronizer_times; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.__synchronizer_times (
+    synchronizer_id text NOT NULL,
+    record_time timestamp with time zone NOT NULL,
+    "offset" bigint NOT NULL
+);
+
+
+--
 -- Name: __tmp_deactivated_contracts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2549,6 +2560,14 @@ ALTER TABLE ONLY public.__packages
 
 ALTER TABLE ONLY public.__pruning_metadata
     ADD CONSTRAINT __pruning_metadata_pkey PRIMARY KEY (singleton);
+
+
+--
+-- Name: __synchronizer_times __synchronizer_times_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.__synchronizer_times
+    ADD CONSTRAINT __synchronizer_times_pkey PRIMARY KEY (synchronizer_id);
 
 
 --

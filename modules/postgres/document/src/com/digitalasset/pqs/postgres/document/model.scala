@@ -21,6 +21,7 @@ import java.io.StringReader
 import java.lang.System.lineSeparator
 import java.time.format.DateTimeFormatter
 import java.time.{Instant, ZoneOffset}
+import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.language.implicitConversions
 
@@ -64,11 +65,47 @@ final case class Watermark(
     offset: Offset,
     seenAts: Seq[Long],
     txSpans: Seq[DetachedSpan] = Seq.empty,
-    persistSpans: Seq[SpanContext] = Seq.empty
+    persistSpans: Seq[SpanContext] = Seq.empty,
+    synchronizerTimes: Map[SynchronizerId, Instant] = Map.empty,
+    checkpoint: Boolean = false
 ) extends Model:
-  override val eventLabels: Set[MetricLabel] = l("type" -> "watermark")
+  override val eventLabels: Set[MetricLabel] = l("type" -> (if checkpoint then "checkpoint" else "watermark"))
 
-given watermarkOrdering: Ordering[Watermark] = Ordering.by(_.ix)
+object Watermark:
+  /** `state` is sorted and its head is the applied watermark. Adds `incoming`, returns the watermark to apply. */
+  def advance(state: mutable.ArrayBuffer[Watermark], incoming: Iterable[Watermark]): Option[Watermark] =
+    val appliedOffset        = state.headOption.map(_.offset)
+    def passed(w: Watermark) = w.checkpoint && appliedOffset.exists(w.offset <= _)
+    state.addAll(incoming.filterNot(passed))
+    state.sortInPlace()
+    val consecutive = (state.view zip state.view.drop(1)).takeWhile { (prev, next) =>
+      if next.checkpoint then prev.ix == next.ix else prev.ix + 1 == next.ix
+    }
+    consecutive.lastOption.map { (_, value) =>
+      // Gather all span refs (to individual txs & batches) up to advancing watermark
+      // ignoring head of `state` since it had already advanced by now
+      val advancing = state.view.slice(1, consecutive.size + 1)
+      val seenAts   = advancing.map(_.seenAts).fold(Seq.empty)(_ ++ _)
+      val txs       = advancing.map(_.txSpans).fold(Seq.empty)(_ ++ _)
+      val batches   = advancing.map(_.persistSpans).fold(Seq.empty)(_ ++ _).distinct
+      // Defensive: the stream orders offsets, but the watermark must never go back
+      val offset = state.view.take(consecutive.size).map(_.offset).foldLeft(value.offset)(Ordering[Offset].max)
+      val times  = advancing.flatMap(_.synchronizerTimes).groupMapReduce(_._1)(_._2)(Ordering[Instant].max)
+      val effectiveWatermark = value.copy(
+        offset = offset,
+        seenAts = seenAts,
+        txSpans = txs,
+        persistSpans = batches,
+        synchronizerTimes = times,
+        checkpoint = advancing.forall(_.checkpoint)
+      )
+      // `effectiveWatermark` becomes the new head of `state` :)
+      state.remove(0, consecutive.size)
+      state(0) = effectiveWatermark
+      effectiveWatermark
+    }
+
+given watermarkOrdering: Ordering[Watermark] = Ordering.by(w => (w.ix, w.checkpoint, w.offset.toLong))
 private def l(kv: (String, Any)*)            = kv.map((k, v) => MetricLabel(k, v.toString)).toSet
 
 // What the metrics of a ledger event's rows need to know about it, beyond the rows' columns
@@ -99,7 +136,8 @@ object Model {
     def statAttribute(t: Table) = s"pqs.${t.name}.rows_count" -> batchContents.getOrElse(t, 0L)
     val copies                  = rowsToCopy.groupMap(_.table)(_.row)
     val watermarks = all.collect {
-      case w: Watermark => w.copy(txSpans = txs.find(_.ix == w.ix).flatMap(_.span).toList)
+      case w: Watermark if w.checkpoint => w
+      case w: Watermark                 => w.copy(txSpans = txs.find(_.ix == w.ix).flatMap(_.span).toList)
     }
 
     val forcedCopies = copies

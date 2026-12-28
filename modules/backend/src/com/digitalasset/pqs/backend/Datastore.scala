@@ -3,10 +3,19 @@
 
 package com.digitalasset.pqs.backend
 
-import com.digitalasset.canonical.{AcsContract, Event, Offset, ReassignmentEvent, Transaction, TreeEvent}
+import com.digitalasset.canonical.{
+  AcsContract,
+  Event,
+  Offset,
+  OffsetCheckpoint,
+  ReassignmentEvent,
+  Transaction,
+  TreeEvent,
+  Update
+}
 import com.digitalasset.pqs.backend.Datastore.ProcessingSink
 import zio.Task
-import zio.stream.ZSink
+import zio.stream.{ZPipeline, ZSink}
 
 /** Defines common interface for pluggable data stores. The bridge will ask for the last known position of the data
   * store.
@@ -30,8 +39,8 @@ trait Datastore:
     */
   def getFirstCheckpoint: Task[Datastore.Checkpoint]
 
-  /** Retrieve last known position of the data store if present. This is offset and ordinal index of the last
-    * transaction.
+  /** Retrieve last known position of the data store if present. The offset is the watermark offset and can be above the
+    * last transaction's; the ordinal index is the last transaction's.
     */
   def getLastCheckpoint: Task[Datastore.Checkpoint]
 
@@ -40,15 +49,24 @@ trait Datastore:
     */
   def processAcs: ProcessingSink[AcsContract | Offset]
 
-  /** Process the remaining transactions. Without `insertWatermark` the watermark never advances (tests only). */
+  /** Process the remaining updates. Without `insertWatermark` the watermark never advances (tests only). */
   def processTransactions(
       initialIx: Long,
       insertWatermark: Boolean
-  ): ProcessingSink[(Transaction[Event | TreeEvent | ReassignmentEvent], Datastore.TransactionIndex)]
+  ): ProcessingSink[(Update[Event | TreeEvent | ReassignmentEvent], Datastore.TransactionIndex)]
 end Datastore
 
 object Datastore:
   type TransactionIndex  = Long
   type Checkpoint        = (Offset, TransactionIndex)
   type ProcessingSink[A] = ZSink[Any, Throwable, A, Nothing, Unit]
+
+  /** Numbers transactions from `lastIx + 1`; an `OffsetCheckpoint` takes the ix of the transaction before it. */
+  def indexed[E](lastIx: TransactionIndex): ZPipeline[Any, Nothing, Update[E], (Update[E], TransactionIndex)] =
+    ZPipeline.mapAccum(lastIx) { (last, update) =>
+      val ix = update match
+        case _: Transaction[E]   => last + 1
+        case _: OffsetCheckpoint => last
+      (ix, (update, ix))
+    }
 end Datastore

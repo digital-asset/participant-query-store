@@ -42,7 +42,10 @@ enum UserRight:
   case AsParties(parties: Set[Party])
   case AsAnyParty
 
-case class Transaction[+E](
+sealed trait Update[+E]:
+  def offset: Offset
+
+final case class Transaction[+E](
     transactionId: TransactionId,
     commandId: CommandId,
     workflowId: WorkflowId,
@@ -56,7 +59,10 @@ case class Transaction[+E](
     seenAt: Long, // nano time this transaction was first observed in PQS
     span: DetachedSpan,
     remoteSpan: Option[(String, String)] = None
-)
+) extends Update[E]
+
+final case class OffsetCheckpoint(offset: Offset, synchronizerTimes: Map[SynchronizerId, Instant])
+    extends Update[Nothing]
 
 case class AcsContract(
     eventId: EventId,
