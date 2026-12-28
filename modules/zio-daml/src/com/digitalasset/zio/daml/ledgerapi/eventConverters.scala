@@ -44,6 +44,16 @@ object eventConverters:
     case unsupported =>
       ZIO.fail(new RuntimeException(s"Unsupported reassignment event type: ${unsupported.getClass}"))
 
+  def convertCheckpoint(
+      checkpoint: com.daml.ledger.api.v2.offset_checkpoint.OffsetCheckpoint
+  ): OffsetCheckpoint =
+    OffsetCheckpoint(
+      checkpoint.offset.toOffset,
+      checkpoint.synchronizerTimes
+        .map(st => SynchronizerId(st.synchronizerId) -> TimestampConverters.asJavaInstant(st.getRecordTime))
+        .toMap
+    )
+
   def convertCreatedEvent(
       evt: com.daml.ledger.api.v2.event.CreatedEvent,
       synchronizerId: SynchronizerId

@@ -320,7 +320,7 @@ object Ledger:
           updateService.getTransactions(parties.userRight, startOffset, endOffset)
         case Datasource.TransactionTreeStream =>
           updateService.getTransactionTrees(parties.userRight, startOffset, endOffset)
-      transactions <- stream.runCollect
+      transactions <- stream.collect { case tx: Transaction[Event] => tx }.runCollect
     yield transactions
   }
 

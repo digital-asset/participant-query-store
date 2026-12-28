@@ -25,5 +25,10 @@ This release includes the following SQL migrations:
 - Restarting PQS with no schema migration to apply isn't affected by a running prune (#181).
 - The prune and reset functions of earlier releases don't take the new lock, so during the upgrade to this release make sure no prune or reset runs, e.g. suspend the prune CronJob (#181).
 - `creates`, `archives`, `active`, `contracts`, `lookup_contract`, `activations` and `deactivations` return `implementation_package_name`, `implementation_package_version` and `implementation_package_id`: the package whose interface instance computed an interface row's payload, which can differ from `package_id` after a package upgrade. They are NULL on template rows and on rows written by PQS 3.8 or older (#304).
+- The watermark offset now also advances on Ledger API offset checkpoints, so `latest_offset()` and the restart position move on a ledger with no activity visible to PQS's parties. `latest_offset()` and `latest_checkpoint()` can therefore return an offset that is not a transaction's: a lookup in `transactions` by that offset can find no row. The `ix` returned by `latest_checkpoint()` is still the last transaction's (#206).
+- New metrics: `watermark_offset` (the watermark's ledger offset) and `synchronizer_record_time` (last record time seen per synchronizer, seconds since epoch, label `synchronizer_id`). `pipeline_events` has a new `type="checkpoint"` value, which counts offset checkpoints; queries that sum the metric without a `type` filter include it (#206).
+- Every watermark advance now also upserts `__synchronizer_times` (#206).
+- An offset checkpoint logs "Received update responses at offsets" and, when it moves the watermark, "Advanced watermark" at INFO. With Canton's default intervals that is about once a minute on an idle ledger and up to once per 15 s when the ledger is busy but the party filter matches nothing (#206).
+- Pruning at an offset between the last transaction and the watermark is refused with the same error as pruning at the latest offset (#206).
 
 ### Helm Chart

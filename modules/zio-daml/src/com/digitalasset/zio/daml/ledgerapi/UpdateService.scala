@@ -3,6 +3,7 @@
 
 package com.digitalasset.zio.daml.ledgerapi
 
+import com.daml.ledger.api.v2.offset_checkpoint.OffsetCheckpoint as ProtoOffsetCheckpoint
 import com.daml.ledger.api.v2.trace_context.TraceContext
 import com.daml.ledger.api.v2.transaction_filter.{TransactionFormat, TransactionShape, UpdateFormat}
 import com.daml.ledger.api.v2.update_service.ZioUpdateService.UpdateServiceClient
@@ -15,7 +16,7 @@ import com.digitalasset.transcode.schema.Dictionary
 import com.digitalasset.zio.daml.*
 import com.digitalasset.zio.daml.ledgerapi.*
 import com.digitalasset.zio.daml.ledgerapi.DataAdapter.{ReassignmentAdapter, TransactionAdapter}
-import com.digitalasset.zio.daml.ledgerapi.eventConverters.{convertEvent, convertReassignmentEvent}
+import com.digitalasset.zio.daml.ledgerapi.eventConverters.{convertCheckpoint, convertEvent, convertReassignmentEvent}
 import io.opentelemetry.api.trace.*
 import io.opentelemetry.api.trace.propagation.internal.W3CTraceContextEncoding
 import zio.ZIO.{logInfo, logTrace}
@@ -53,7 +54,7 @@ case class UpdateService(
       rights: UserRight,
       beginExclusive: Offset,
       endInclusive: Offset
-  ): stream.Stream[Throwable, Transaction[TransactionEvent | ReassignmentEvent]] =
+  ): stream.Stream[Throwable, Update[TransactionEvent | ReassignmentEvent]] =
     getTransactionByShape(
       rights,
       beginExclusive,
@@ -65,7 +66,7 @@ case class UpdateService(
       rights: UserRight,
       beginExclusive: Offset,
       endInclusive: Offset
-  ): stream.Stream[Throwable, Transaction[Event]] =
+  ): stream.Stream[Throwable, Update[Event]] =
     getTransactionByShape(
       rights,
       beginExclusive,
@@ -78,7 +79,7 @@ case class UpdateService(
       beginExclusive: Offset,
       endInclusive: Offset,
       transactionShape: TransactionShape
-  ): stream.Stream[Throwable, Transaction[TransactionEvent | ReassignmentEvent]] =
+  ): stream.Stream[Throwable, Update[TransactionEvent | ReassignmentEvent]] =
     ZStream.unwrap(
       for _ <- logFilterContents(schema)
       yield getTransactionStream(
@@ -103,34 +104,41 @@ case class UpdateService(
           updateServiceClient
             .getUpdates(req)
             .map(_.update)
-            .collect {
-              case GetUpdatesResponse.Update.Transaction(value)  => TransactionAdapter(value, transactionShape)
-              case GetUpdatesResponse.Update.Reassignment(value) => ReassignmentAdapter(value)
+            .collect[TransactionAdapter | ReassignmentAdapter | ProtoOffsetCheckpoint] {
+              case GetUpdatesResponse.Update.Transaction(value)      => TransactionAdapter(value, transactionShape)
+              case GetUpdatesResponse.Update.Reassignment(value)     => ReassignmentAdapter(value)
+              case GetUpdatesResponse.Update.OffsetCheckpoint(value) => value
             }
             .mapChunksZIO { chunk =>
               logInfo(s"Received update responses at offsets: ${offsets(chunk)}") *>
-                lag(chunk).flatMap(latest => ZIO.foreach(latest)(txLagGauge.update(_))) *>
+                lag(chunk.collect { case adapter: DataAdapter[?] => adapter }).flatMap(latest =>
+                  ZIO.foreach(latest)(txLagGauge.update(_))
+                ) *>
                 zio.Clock.nanoTime.map(now => chunk.map(_ -> now))
             }
-            .mapZIO { (update, seenAt) =>
-              consumerSpan("com.daml.ledger.api.v2.UpdateService/GetUpdates") {
-                traces.makeDetachedSpan(s"export ${update.sourceType}").map(span => (update, span, seenAt))
-              }
+            .mapZIO {
+              case (checkpoint: ProtoOffsetCheckpoint, _) => ZIO.succeed(checkpoint)
+              case (update: (TransactionAdapter | ReassignmentAdapter), seenAt) =>
+                consumerSpan("com.daml.ledger.api.v2.UpdateService/GetUpdates") {
+                  traces.makeDetachedSpan(s"export ${update.sourceType}").map(span => (update, span, seenAt))
+                }
             }
-            .mapZIOPar(16) { (update, updateSpan, seenAt) =>
-              updateSpan.locally {
-                update match
-                  case adapter: TransactionAdapter =>
-                    process(adapter, updateSpan, seenAt) { tx =>
-                      val syncId = SynchronizerId(tx.synchronizerId)
-                      ZIO.foreach(tx.events.to(Chunk))(convertEvent(_, syncId))
-                    }
-                  case adapter: ReassignmentAdapter =>
-                    process(adapter, updateSpan, seenAt) { rs =>
-                      val syncId = SynchronizerId(rs.synchronizerId)
-                      ZIO.foreach(rs.events.to(Chunk))(convertReassignmentEvent(_, syncId))
-                    }
-              }
+            .mapZIOPar(16) {
+              case checkpoint: ProtoOffsetCheckpoint => ZIO.succeed(convertCheckpoint(checkpoint))
+              case (update, updateSpan, seenAt) =>
+                updateSpan.locally {
+                  update match
+                    case adapter: TransactionAdapter =>
+                      process(adapter, updateSpan, seenAt) { tx =>
+                        val syncId = SynchronizerId(tx.synchronizerId)
+                        ZIO.foreach(tx.events.to(Chunk))(convertEvent(_, syncId))
+                      }
+                    case adapter: ReassignmentAdapter =>
+                      process(adapter, updateSpan, seenAt) { rs =>
+                        val syncId = SynchronizerId(rs.synchronizerId)
+                        ZIO.foreach(rs.events.to(Chunk))(convertReassignmentEvent(_, syncId))
+                      }
+                }
             }
       )
     )

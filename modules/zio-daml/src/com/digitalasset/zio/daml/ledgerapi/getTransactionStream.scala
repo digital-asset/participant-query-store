@@ -3,7 +3,7 @@
 
 package com.digitalasset.zio.daml.ledgerapi
 
-import com.digitalasset.canonical.{Offset, Transaction}
+import com.digitalasset.canonical.{Offset, Update}
 import com.digitalasset.pqs.utils.safeequals.===
 import io.grpc.Status.Code
 import io.grpc.StatusException
@@ -16,7 +16,7 @@ object getTransactionStream:
   def apply[A, B](
       beginExclusive: Offset,
       mkRequest: Offset => B,
-      call: B => stream.Stream[Throwable, Transaction[A]]
+      call: B => stream.Stream[Throwable, Update[A]]
   ) =
     ZStream.unwrap(
       TRef.make(beginExclusive).commit.map { latestOffset =>
@@ -29,8 +29,8 @@ object getTransactionStream:
           .flatMap(call)
           .mapChunksZIO(chunk =>
             chunk.lastOption match
-              case None     => ZIO.succeed(chunk)
-              case Some(tx) => latestOffset.set(tx.offset).commit.as(chunk)
+              case None         => ZIO.succeed(chunk)
+              case Some(update) => latestOffset.set(update.offset).commit.as(chunk)
           )
           .retry(Schedule.recurWhileZIO { e =>
             if isTokenExpiredException(e)

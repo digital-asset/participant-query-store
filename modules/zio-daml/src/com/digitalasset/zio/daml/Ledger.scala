@@ -4,15 +4,7 @@
 package com.digitalasset.zio.daml
 
 import com.digitalasset.auth.Auth
-import com.digitalasset.canonical.{
-  AcsContract,
-  Event,
-  Offset,
-  ReassignmentEvent,
-  Transaction,
-  TransactionEvent,
-  UserRight
-}
+import com.digitalasset.canonical.{AcsContract, Event, Offset, ReassignmentEvent, TransactionEvent, Update, UserRight}
 import com.digitalasset.pqs.configuration.filter.PartyFilterParser.PartyFilter
 import com.digitalasset.pqs.grpc.ZManagedChannel
 import com.digitalasset.transcode.schema.Dictionary
@@ -51,12 +43,12 @@ case class Ledger(
       rights: UserRight,
       beginExclusive: Offset,
       endInclusive: Offset
-  ): stream.Stream[Throwable, Transaction[TransactionEvent | ReassignmentEvent]] =
+  ): stream.Stream[Throwable, Update[TransactionEvent | ReassignmentEvent]] =
     updateService.getTransactions(rights, beginExclusive, endInclusive)
 
   def getTransactionTrees(
       rights: UserRight,
       beginExclusive: Offset,
       endInclusive: Offset
-  ): stream.Stream[Throwable, Transaction[Event]] =
+  ): stream.Stream[Throwable, Update[Event]] =
     updateService.getTransactionTrees(rights, beginExclusive, endInclusive)
