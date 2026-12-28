@@ -4,7 +4,7 @@
 package com.digitalasset.pqs.pipeline
 
 import com.digitalasset.pqs.backend.Datastore
-import com.digitalasset.canonical.{Event, ReassignmentEvent, Transaction, TreeEvent}
+import com.digitalasset.canonical.{Event, ReassignmentEvent, TreeEvent, Update}
 import com.digitalasset.pqs.postgres.backend.SchemaConfig
 import com.digitalasset.pqs.postgres.document.DocumentPostgres
 import com.digitalasset.pqs.postgres.document.SqlSchema
@@ -25,14 +25,14 @@ object InProcessPipeline:
       >>> DocumentPostgres.live
 
   def processTransactions(
-      transactions: Chunk[Transaction[Event | TreeEvent | ReassignmentEvent]],
+      updates: Chunk[Update[Event | TreeEvent | ReassignmentEvent]],
       insertWatermark: Boolean = true
   ): ZIO[Datastore, Throwable, Unit] =
     for
       datastore    <- ZIO.service[Datastore]
       (offset, ix) <- datastore.getLastCheckpoint
       _ <- ZStream
-        .from(transactions)
-        .mapAccum(ix + 1)((index, a) => (index + 1, (a, index)))
+        .from(updates)
+        .via(Datastore.indexed(ix))
         .run(datastore.processTransactions(0L, insertWatermark))
     yield ()

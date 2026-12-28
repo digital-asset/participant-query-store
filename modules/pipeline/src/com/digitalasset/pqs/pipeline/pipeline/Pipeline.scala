@@ -103,7 +103,7 @@ private case class Impl(
         case Datasource.TransactionStream     => ledger.getTransactions
         case Datasource.TransactionTreeStream => ledger.getTransactionTrees
       _ <- datasource(rights, continueFromOffset, actualEnd)
-        .mapAccum(continueFromIx + 1)((index, a) => (index + 1, (a, index)))
+        .via(Datastore.indexed(continueFromIx))
         .run(datastore.processTransactions(continueFromIx, insertWatermark = true))
     yield {}).ensuring(Pipeline.streamUpGauge.set(0))
 

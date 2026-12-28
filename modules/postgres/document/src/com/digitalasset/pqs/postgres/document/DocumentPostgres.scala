@@ -124,7 +124,7 @@ final case class DocumentPostgres(
   private def convertTransactionEventsToStatements(n: Int) =
     val trackConvert = latency("pipeline_convert_transaction", "Latency of converting transactions")
     type TX = (
-        canonical.Transaction[canonical.Event],
+        canonical.Update[canonical.Event],
         Datastore.TransactionIndex
     )
     ZPipeline
@@ -132,12 +132,15 @@ final case class DocumentPostgres(
         ZChannel
           .identity[Throwable, Chunk[TX], Any]
           .mapOutZIOPar(n)(chunk =>
-            chunk.mapZIO { (tx, ix) =>
-              for
-                _      <- tx.span.addEvent("converting canonical transaction to domain model")
-                result <- ZIO.attempt { convertTransactionToSqlStatements(tx, ix) } @@ trackConvert
-                _      <- tx.span.addEvent("converted canonical transaction to domain model")
-              yield result
+            chunk.mapZIO {
+              case (tx: canonical.Transaction[canonical.Event], ix) =>
+                for
+                  _      <- tx.span.addEvent("converting canonical transaction to domain model")
+                  result <- ZIO.attempt { convertTransactionToSqlStatements(tx, ix) } @@ trackConvert
+                  _      <- tx.span.addEvent("converted canonical transaction to domain model")
+                yield result
+              case (cp: canonical.OffsetCheckpoint, ix) =>
+                ZIO.succeed(Chunk[Model](checkpointWatermark(cp, ix)))
             }
           )
       )
@@ -194,25 +197,11 @@ final case class DocumentPostgres(
     type AccumulatorChannel =
       ZChannel[Any, Nothing, Chunk[Chunk[Watermark]], Any, Nothing, Chunk[Watermark], Unit]
     def accumulator(state: mutable.ArrayBuffer[Watermark]): AccumulatorChannel = ZChannel.readWithCause(
-      in => {
-        for chunk <- in do state.addAll(chunk)
-        state.sortInPlace()
-        val consecutive = (state.view zip state.view.drop(1)).takeWhile { (prev, next) => prev.ix + 1 == next.ix }
-        consecutive.lastOption match
-          case Some((_, value)) =>
-            // Gather all span refs (to individual txs & batches) up to advancing watermark
-            // ignoring head of `state` since it had already advanced by now
-            val advancing = state.view.slice(1, consecutive.size + 1)
-            val seenAts   = advancing.map(_.seenAts).fold(Seq.empty)(_ ++ _)
-            val txs       = advancing.map(_.txSpans).fold(Seq.empty)(_ ++ _)
-            val batches   = advancing.map(_.persistSpans).fold(Seq.empty)(_ ++ _).distinct
-            // `value` becomes the new head of `state` :)
-            state.remove(0, consecutive.size)
-            val effectiveWatermark = value.copy(seenAts = seenAts, txSpans = txs, persistSpans = batches)
-            ZChannel.write(Chunk(effectiveWatermark)) *> accumulator(state)
-          case None =>
-            accumulator(state)
-      },
+      in =>
+        Watermark.advance(state, in.flatten) match
+          case Some(watermark) => ZChannel.write(Chunk(watermark)) *> accumulator(state)
+          case None            => accumulator(state)
+      ,
       err => ZChannel.refailCause(err),
       _ => ZChannel.unit
     )
@@ -232,6 +221,14 @@ final case class DocumentPostgres(
     val watermarkIx = Metric
       .gauge("watermark_ix", "Current watermark index (transaction ordinal number for consistent reads)")
       .contramap[Long](_.toDouble)
+    val watermarkOffset = Metric
+      .gauge("watermark_offset", "Current watermark offset (ledger offset up to which the datastore is consistent)")
+      .contramap[Long](_.toDouble)
+    val synchronizerRecordTime = Metric
+      .gauge("synchronizer_record_time", "Last record time seen per synchronizer (seconds since epoch)")
+      .contramap[Instant](_.toEpochMilli / 1000.0)
+    def updateSynchronizerRecordTimes(times: Iterable[(String, Instant)]) =
+      ZIO.foreachDiscard(times)((id, time) => synchronizerRecordTime.tagged("synchronizer_id", id).update(time))
     val txProcessingLatency = Metric
       .histogram(
         "total_tx_handling_latency",
@@ -245,7 +242,9 @@ final case class DocumentPostgres(
           // Without accurate stats, __update_watermark_fn plans a nested-loop cross-product that can take minutes.
           // Force an ANALYZE when the watermark has grown significantly since the previous ANALYZE.
           lastAnalyzedIx.get.flatMap(last =>
-            ZIO.when(wm.ix >= last * AnalyzeGrowthFactor)(analyzeContractTables(wm.ix) *> lastAnalyzedIx.set(wm.ix))
+            ZIO.when(!wm.checkpoint && wm.ix >= last * AnalyzeGrowthFactor)(
+              analyzeContractTables(wm.ix) *> lastAnalyzedIx.set(wm.ix)
+            )
           )
             *> traces.span("advance datastore watermark") {
               trackWatermark(updateWatermark(wm)) @@ traces
@@ -265,6 +264,8 @@ final case class DocumentPostgres(
                 *> zio.Clock.nanoTime
                   .flatMap(now => ZIO.foreachDiscard(wm.seenAts) { seenAt => txProcessingLatency.update(now - seenAt) })
                 *> watermarkIx.update(wm.ix)
+                *> watermarkOffset.update(wm.offset.toLong)
+                *> updateSynchronizerRecordTimes(wm.synchronizerTimes)
             }
         )
       }
@@ -280,12 +281,22 @@ final case class DocumentPostgres(
     }
 
   private def updateWatermark(wm: Watermark) =
-    tx(sql"""update __watermark set "offset" = ${wm.offset.toLong}, ix = ${wm.ix};""".update)
+    tx(
+      sql"""update __watermark set "offset" = ${wm.offset.toLong}, ix = ${wm.ix};""".update
+        <* ZIO.foreachDiscard(wm.synchronizerTimes)((id, time) => raiseSynchronizerTime(id, time, wm.offset))
+    )
       .filterOrFail(_ == 1)(RuntimeException("Failed to update watermark."))
       .timed
       .flatMap((duration, _) =>
         logInfo(s"Advanced watermark: ix = ${wm.ix}, offset = ${wm.offset.toLong} in ${duration.toMillis}ms")
       )
+
+  private def raiseSynchronizerTime(id: SynchronizerId, time: Instant, offset: Offset) =
+    sql"""insert into __synchronizer_times (synchronizer_id, record_time, "offset")
+          values ($id, $time, ${offset.toLong})
+          on conflict (synchronizer_id) do update
+              set record_time = excluded.record_time, "offset" = excluded."offset"
+              where __synchronizer_times.record_time < excluded.record_time""".update
 
   private def updateAcsOffsets =
     ZPipeline[Watermark].tap(wm =>
@@ -320,9 +331,13 @@ final case class DocumentPostgres(
       tx.paidTrafficCost,
       Some(tx.span)
     )
-    val insertEvents    = tx.events.flatMap(evt => insertEvent(txIx, tx.recordTime, evt))
-    val insertWatermark = Watermark(txIx, tx.offset, Seq(tx.seenAt))
+    val insertEvents = tx.events.flatMap(evt => insertEvent(txIx, tx.recordTime, evt))
+    val insertWatermark =
+      Watermark(txIx, tx.offset, Seq(tx.seenAt), synchronizerTimes = Map(tx.synchronizerId -> tx.recordTime))
     insertTx +: insertEvents :+ insertWatermark
+
+  private def checkpointWatermark(cp: canonical.OffsetCheckpoint, ix: Long) =
+    Watermark(ix, cp.offset, Seq.empty, synchronizerTimes = cp.synchronizerTimes, checkpoint = true)
 
   private def insertAcsContract(txIx: Long, acsContract: AcsContract): Chunk[Model] = {
     val pk = placeholders.mk

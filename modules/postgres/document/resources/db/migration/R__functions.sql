@@ -367,7 +367,7 @@ create or replace function latest_checkpoint() returns setof checkpoint as
 $$
     select "offset", ix from __watermark where "offset" is not null and ix is not null;
 $$ language sql rows 1 stable parallel safe;
-comment on function latest_checkpoint() is 'Returns the latest (newest) checkpoint in the history.';
+comment on function latest_checkpoint() is 'Returns the latest (newest) checkpoint in the history. Its offset can be above the newest transaction: the ledger reports progress without one.';
 
 create or replace function validate_offset_exists("offset" checkpoint."offset"%type) returns checkpoint."offset"%type as
 $$
@@ -413,7 +413,7 @@ select case
            end;
 $$ language sql stable
                 parallel safe;
-comment on function latest_offset is 'Returns the latest (newest) offset in the history.';
+comment on function latest_offset is 'Returns the latest (newest) offset in the history. It need not be the offset of a transaction.';
 
 create or replace function oldest_offset() returns checkpoint."offset"%type as
 $$
@@ -473,7 +473,7 @@ begin
     first_offset := (select "offset" from oldest_checkpoint());
     latest_offset := (select "offset" from latest_checkpoint());
     squash_inclusive := (select min("offset") from __transactions where "offset" >= min_offset);
-    new_oldest := (select min("offset") from __transactions where "offset" > squash_inclusive);
+    new_oldest := (select min("offset") from __transactions where "offset" > squash_inclusive and "offset" <= latest_offset);
     last_pruned := (select pruned_offset from __pruning_metadata);
 
     -- Legacy prune_to_offset persists the first surviving offset as pruned_offset,
@@ -486,7 +486,8 @@ begin
     if min_offset < first_offset then
         raise exception 'Illegal pruning offset % is outside lower bounds of contiguous history', min_offset;
     end if;
-    if squash_inclusive = latest_offset then
+    -- No transaction above the pruning offset within the watermark: nothing would be left as the oldest
+    if min_offset <= latest_offset and new_oldest is null then
         raise exception 'Illegal pruning offset % coincides with latest consistent checkpoint of contiguous history', min_offset;
     end if;
     if min_offset > latest_offset then
@@ -535,7 +536,7 @@ begin
     -- Retrieve latest and first checkpoints
     first_offset := (select "offset" from oldest_checkpoint());
     latest_offset := (select "offset" from latest_checkpoint());
-    pruning_boundary_offset := (select min("offset") from __transactions where "offset" > max_pruned_offset);
+    pruning_boundary_offset := (select min("offset") from __transactions where "offset" > max_pruned_offset and "offset" <= latest_offset);
     last_pruned := (select pruned_offset from __pruning_metadata);
 
     -- Already pruned past this offset: treat as no-op (return empty set)
@@ -547,7 +548,8 @@ begin
     if max_pruned_offset < first_offset then
         raise exception 'Illegal pruning offset % is outside lower bounds of contiguous history', max_pruned_offset;
     end if;
-    if max_pruned_offset = latest_offset then
+    -- No transaction above the pruning offset within the watermark: nothing would be left as the oldest
+    if max_pruned_offset <= latest_offset and pruning_boundary_offset is null then
         raise exception 'Illegal pruning offset % coincides with latest consistent checkpoint of contiguous history', max_pruned_offset;
     end if;
     if max_pruned_offset > latest_offset then
@@ -999,6 +1001,8 @@ begin
         ix       = cutoff_ix,
         -- update the instance_id to bypass the __ensure_writer_valid check and to invalidate the previous writer
         instance_id = gen_random_uuid();
+
+    delete from __synchronizer_times where "offset" > new_latest;
 
     -- adjust pruning metadata if reset goes below the pruned offset
     update __pruning_metadata
@@ -1541,6 +1545,7 @@ stats as (
             -- Gap-only windows can round to lower_ix > upper_ix; clamp to empty range.
             greatest(b.lower_ix, b.upper_ix)
             )
+        and b.lower_ix <= b.upper_ix -- false without a transaction in the window, whose range would be empty or unbounded below
         and not c.divulged_only -- exclude contracts that were merely divulged
     group by c.tpe_pk
 )

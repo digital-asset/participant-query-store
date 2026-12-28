@@ -3,6 +3,7 @@
 
 package com.digitalasset.zio.daml.ledgerapi
 
+import com.daml.ledger.api.v2.offset_checkpoint.{OffsetCheckpoint as ProtoOffsetCheckpoint, SynchronizerTime}
 import com.daml.ledger.api.v2.reassignment.{Reassignment, ReassignmentEvent as ProtoReassignmentEvent, UnassignedEvent}
 import com.daml.ledger.api.v2.transaction.Transaction
 import com.daml.ledger.api.v2.transaction_filter.TransactionShape
@@ -33,6 +34,15 @@ object UpdateServiceSpec extends ZIOSpecDefault:
       Transaction.defaultInstance
         .withOffset(offset)
         .withRecordTime(recordTime)
+    )
+
+  private def checkpointResponse(offset: Long, times: (String, Timestamp)*): GetUpdatesResponse =
+    GetUpdatesResponse.defaultInstance.withOffsetCheckpoint(
+      ProtoOffsetCheckpoint.defaultInstance
+        .withOffset(offset)
+        .withSynchronizerTimes(
+          times.map((id, t) => SynchronizerTime.defaultInstance.withSynchronizerId(id).withRecordTime(t))
+        )
     )
 
   private val emptyDictionaryLayer: ULayer[ProtobufCodecs] = ZLayer.succeed(Dictionary(Seq.empty))
@@ -113,6 +123,9 @@ object UpdateServiceSpec extends ZIOSpecDefault:
     (updateServiceClientLayer ++ emptyDictionaryLayer ++ knownIdsLayer)
       >>> ZLayer.fromFunction(UpdateService.apply)
 
+  private def transactions[E](updates: Chunk[Update[E]]) =
+    updates.collect { case tx: com.digitalasset.canonical.Transaction[E] => tx }
+
   def spec = suite("UpdateService")(
     suite("retry logic")(
       test("restarts from the last offset after token expiry"):
@@ -140,6 +153,36 @@ object UpdateServiceSpec extends ZIOSpecDefault:
               .runCollect
           yield assertTrue(
             result == Chunk(offset(first), offset(second), offset(third))
+          )
+        )
+      ,
+      test("emits a checkpoint in stream order and restarts from its offset after token expiry"):
+        val failingWithTokenExpired = ZStream(
+          Take.single(response(first)),
+          Take.single(checkpointResponse(second, "sync1" -> recordTime)),
+          Take.fail(new StatusException(Status.ABORTED.withDescription("ACCESS_TOKEN_EXPIRED")))
+        ).flattenTake
+
+        val expectationToRetry =
+          GetUpdates(anything, value(failingWithTokenExpired)) ++
+            GetUpdates(
+              assertion(s"second call starts at $second")(_.beginExclusive == second),
+              value(ZStream.succeed(response(third)))
+            )
+        ZIO.provideLayer(serviceLayer(expectationToRetry.toLayer))(
+          for
+            service <- ZIO.service[UpdateService]
+            result  <- service.getTransactions(dummyRight, Offset.Genesis, offset(999L)).runCollect
+          yield assertTrue(
+            result.map(_.offset) == Chunk(offset(first), offset(second), offset(third)),
+            result
+              .lift(1)
+              .contains(
+                OffsetCheckpoint(
+                  offset(second),
+                  Map(SynchronizerId("sync1") -> TimestampConverters.asJavaInstant(recordTime))
+                )
+              )
           )
         )
       ,
@@ -182,7 +225,7 @@ object UpdateServiceSpec extends ZIOSpecDefault:
               .timeout(1.second)
           yield assertTrue(
             result.map(_.offset) == Chunk(offset(first), offset(second)),
-            result.forall(_.recordTime == TimestampConverters.asJavaInstant(recordTime)),
+            transactions(result).forall(_.recordTime == TimestampConverters.asJavaInstant(recordTime)),
             completed.isDefined
           )
         )
@@ -206,7 +249,7 @@ object UpdateServiceSpec extends ZIOSpecDefault:
               .runCollect
           yield assertTrue(
             result.map(_.offset) == Chunk(offset(first), offset(second)),
-            result.forall(_.recordTime == TimestampConverters.asJavaInstant(recordTime))
+            transactions(result).forall(_.recordTime == TimestampConverters.asJavaInstant(recordTime))
           )
         )
     ),
@@ -231,8 +274,11 @@ object UpdateServiceSpec extends ZIOSpecDefault:
         ZIO.provideLayer(serviceLayer(expectations.toLayer, pingKnownIdsLayer))(
           for
             service  <- ZIO.service[UpdateService]
-            acsDelta <- service.getTransactions(dummyRight, offset(first), offset(first)).runCollect
-            ledgerFx <- service.getTransactionTrees(dummyRight, offset(first), offset(first)).runCollect
+            acsDelta <- service.getTransactions(dummyRight, offset(first), offset(first)).runCollect.map(transactions)
+            ledgerFx <- service
+              .getTransactionTrees(dummyRight, offset(first), offset(first))
+              .runCollect
+              .map(transactions)
           yield assertTrue(
             acsDelta.map(_.events) == ledgerFx.map(_.events),
             acsDelta.map(_.effectiveAt) == ledgerFx.map(_.effectiveAt),
@@ -258,7 +304,7 @@ object UpdateServiceSpec extends ZIOSpecDefault:
         ZIO.provideLayer(serviceLayer(expectations.toLayer, pingKnownIdsLayer))(
           for
             service <- ZIO.service[UpdateService]
-            result  <- service.getTransactions(dummyRight, offset(first), offset(first)).runCollect
+            result  <- service.getTransactions(dummyRight, offset(first), offset(first)).runCollect.map(transactions)
           yield assertTrue(
             result.head.effectiveAt.contains(TimestampConverters.asJavaInstant(effectiveAt))
           )

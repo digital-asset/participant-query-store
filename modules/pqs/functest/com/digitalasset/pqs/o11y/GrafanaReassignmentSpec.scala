@@ -9,9 +9,10 @@ import com.digitalasset.pqs.functest.matchers.*
 import com.digitalasset.pqs.pipeline.pipeline.Config.Datasource
 import com.digitalasset.pqs.services.daml.*
 import com.digitalasset.pqs.services.o11y.*
-import com.digitalasset.pqs.services.postgres.Postgres
+import com.digitalasset.pqs.services.postgres.{Database, Postgres}
 import com.digitalasset.pqs.services.pqs.{Pipeline, Pqs}
-import zio.test.Assertion.{equalTo, exists, forall}
+import zio.jdbc.sqlInterpolator
+import zio.test.Assertion.{approximatelyEquals, equalTo, exists, forall, hasLast}
 
 object GrafanaReassignmentSpec extends SharedMultiSyncLedgerSpec:
   private val assetInterface = DamlSource(
@@ -50,7 +51,8 @@ object GrafanaReassignmentSpec extends SharedMultiSyncLedgerSpec:
   def spec = suite("observability signals can be queried with Grafana")(
     reassignedContractSpec(Datasource.TransactionStream),
     reassignedContractSpec(Datasource.TransactionTreeStream),
-    seededAssignSpec
+    seededAssignSpec,
+    watermarkGaugesSpec
   )
 
   private def owner(party: Party) =
@@ -203,5 +205,60 @@ object GrafanaReassignmentSpec extends SharedMultiSyncLedgerSpec:
         Grafana
           .getMetrics(s"sum(pipeline_contracts_per_template_total{type='assign', synchronizer_id='${sync2.id}'})")
           .is(exists(equalTo(2)))
+          .retryUntilTimeout
+    }
+
+  private def watermarkGaugesSpec =
+    funcTest("[metrics] watermark offset and synchronizer record times") {
+      val alice      = Party("Alice")
+      val contractId = Capture[String]
+      val offset     = Capture[Long]
+      val recordTime = Capture[Double]
+
+      Given:
+        Loki.instance ++ Prometheus.instance ++ Tempo.instance >>> (Collector.instance ++ Grafana.instance)
+      And:
+        Postgres.database ++ DamlSdk.allocateParties(alice -> Seq(sync1, sync2))
+          ++ DamlSdk.uploadAndVetDar(asset)(sync1, sync2)
+      Then:
+        Ledger
+          .create("Asset:Asset", owner(alice), alice, sync1)
+          .map(_.getTransaction.events(0).getCreated.contractId)
+          .is(contractId.capture)
+      When:
+        Ledger.reassign(contractId.get, alice, sync1, sync2)
+          *> Ledger.archive("Asset:Asset", contractId.get, alice, sync2)
+      When:
+        Pqs.runPipeline(
+          s"--pipeline-filter-contracts=${Pipeline.allContractsWithoutAdminWorkflows}",
+          "--pipeline-ledger-start=Genesis",
+          "--pipeline-ledger-stop=Latest"
+        )
+
+      Then:
+        Database
+          .get[Long](
+            sql"""select count(*) from __synchronizer_times t where t.record_time >=
+                    (select max(record_time) from __transactions x where x.synchronizer_id = t.synchronizer_id)"""
+          )
+          .is(2L)
+      And:
+        Database.get[Long](sql"""select "offset" from __watermark""").is(offset.capture)
+      And:
+        Database
+          .get[Double](
+            sql"""select extract(epoch from record_time)::float8 from __synchronizer_times
+                  where synchronizer_id = ${sync1.id}"""
+          )
+          .is(recordTime.capture)
+      And:
+        Grafana
+          .getMetrics("watermark_offset")
+          .is(hasLast(equalTo(offset.get.toDouble)))
+          .retryUntilTimeout
+      And:
+        Grafana
+          .getMetrics(s"synchronizer_record_time{synchronizer_id='${sync1.id}'}")
+          .is(hasLast(approximatelyEquals(recordTime.get, 0.001)))
           .retryUntilTimeout
     }

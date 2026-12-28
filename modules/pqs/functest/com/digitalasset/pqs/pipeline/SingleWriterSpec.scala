@@ -76,7 +76,9 @@ object SingleWriterSpec extends SharedLedgerAndPostgresTest:
       And:
         stopLedgerTraffic.is(ledger.capture)
       Then:
-        lastProcessedOffset.is(Some(ledger.get.lastOffset)).retryUntilTimeout(asyncProcessingTimeout)
+        lastProcessedOffset
+          .is(isSome(isGreaterThanEqualTo(ledger.get.lastOffset)))
+          .retryUntilTimeout(asyncProcessingTimeout)
       And:
         statusAfter(survivor, 2.seconds).is(stillRunning)
       When:
@@ -103,7 +105,9 @@ object SingleWriterSpec extends SharedLedgerAndPostgresTest:
       And:
         advancesByDeposedWriters.is(isEmpty)
       And:
-        watermarkPositions.is(strictlyIncreasing)
+        watermarkPositions.is(isSorted[Long])
+      And:
+        watermarkOffsets.is(isSorted[Long] && isDistinct)
     }
   )
 
@@ -209,10 +213,11 @@ object SingleWriterSpec extends SharedLedgerAndPostgresTest:
               seq bigserial primary key,
               app text not null default current_setting('application_name'),
               kind text not null,
-              ix bigint not null);
+              ix bigint not null,
+              "offset" bigint not null);
             create function ft_watermark_audit_fn() returns trigger as $$$$
             begin
-              insert into ft_watermark_audit(kind, ix) values (tg_argv[0], new.ix);
+              insert into ft_watermark_audit(kind, ix, "offset") values (tg_argv[0], new.ix, new."offset");
               return new;
             end $$$$ language plpgsql;
             create trigger ft_watermark_claim_trg after update of instance_id on __watermark
@@ -283,6 +288,11 @@ object SingleWriterSpec extends SharedLedgerAndPostgresTest:
   private val watermarkPositions: ZIO[Database, Throwable, Chunk[Long]] =
     advances.map(_.map(_._2))
 
+  private val watermarkOffsets: ZIO[Database, Throwable, Chunk[Long]] =
+    Database.query(
+      sql"""select "offset" from ft_watermark_audit where kind = 'advance' order by seq""".query[Long].selectAll
+    )
+
   private val lastProcessedOffset: ZIO[Database, Throwable, Option[Long]] =
     Database.query(sql"""select "offset" from latest_checkpoint()""".query[Long].selectOne)
 
@@ -309,5 +319,3 @@ object SingleWriterSpec extends SharedLedgerAndPostgresTest:
       hasField("stderr", (_: Exited).stderr, containsString("PQS writer instance has changed"))
 
   private val stillRunning: Assertion[Option[ExitCode]] = isNone
-
-  private val strictlyIncreasing: Assertion[Iterable[Long]] = isSorted[Long] && isDistinct
