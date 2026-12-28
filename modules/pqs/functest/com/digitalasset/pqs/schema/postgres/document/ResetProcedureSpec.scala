@@ -93,6 +93,8 @@ object ResetProcedureSpec extends SharedLedgerAndPostgresTest:
           .query(sql"""select "offset" from latest_checkpoint()""")
           .returns(Table(target))
       And:
+        Database.query(sql"select count(*) from __synchronizer_times").returns(Table(0))
+      And:
         Database
           .query(sql"select instance_id from __watermark")
           .returns(Table(not(equalTo(pipelineId.get))))
